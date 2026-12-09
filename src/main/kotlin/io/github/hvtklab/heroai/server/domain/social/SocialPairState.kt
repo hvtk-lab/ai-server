@@ -5,11 +5,15 @@ import io.github.hvtklab.heroai.contract.common.HeroRelationType
 
 data class SocialPairState(
     val pair: HeroPair,
-    val affinityScore: Int = 0,
-    val battleCompat: Int = 0,
-    val socialCompat: Int = 0,
-    val relationType: HeroRelationType = HeroRelationType.STRANGER,
+    val gameRelation: GameRelationState = GameRelationState(),
+    val modCompat: ModCompatibilityState = ModCompatibilityState(),
     val lastInteractionDay: Int = 0,
 ) {
-    fun totalDynamicCompat(): Int = battleCompat + socialCompat
+    val affinityScore: Int
+        get() = gameRelation.estimatedPoints
+
+    val relationType: HeroRelationType
+        get() = gameRelation.relationType
+
+    fun totalDynamicCompat(): Int = modCompat.totalDynamic
 }

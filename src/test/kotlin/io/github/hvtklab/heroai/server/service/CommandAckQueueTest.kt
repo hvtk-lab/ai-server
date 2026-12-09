@@ -3,6 +3,7 @@ package io.github.hvtklab.heroai.server.service
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
 import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommandAckRequest
 import io.github.hvtklab.heroai.contract.common.HeroPair
+import io.github.hvtklab.heroai.contract.common.RelationMetricDeltas
 import io.github.hvtklab.heroai.contract.common.id.CampaignKey
 import io.github.hvtklab.heroai.contract.common.id.CommandId
 import io.github.hvtklab.heroai.contract.common.id.HeroId
@@ -30,12 +31,12 @@ class CommandAckQueueTest {
             val cmd1 = AdjustRelationMetricsCommand(
                 commandId = CommandId("cmd-1"),
                 pair = HeroPair.of(HeroId("hero_a"), HeroId("hero_b")),
-                favorDelta = 5,
+                deltas = RelationMetricDeltas(favor = 5),
             )
             val cmd2 = AdjustRelationMetricsCommand(
                 commandId = CommandId("cmd-2"),
                 pair = HeroPair.of(HeroId("hero_a"), HeroId("hero_c")),
-                favorDelta = 3,
+                deltas = RelationMetricDeltas(favor = 3),
             )
 
             queue.enqueue(key, gameDay = 100, commands = listOf(cmd1, cmd2))

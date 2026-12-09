@@ -66,7 +66,7 @@ class DailySocialPacingAndWeightTest {
     }
 
     @Test
-    fun skipsProtectedFamilyAndSwornRelationsAndPreventsDoubleBooking() {
+    fun allowsProtectedFamilyAndSwornRelationsInSocialPoolWithoutDoubleBooking() {
         val processor = DailySocialProcessor(random = Random(7))
         val prov = ProvinceId("prov_xu")
         val a = HeroSnapshot(heroId = HeroId("a"), name = "A", provinceId = prov)
@@ -76,15 +76,15 @@ class DailySocialPacingAndWeightTest {
         val pairs = mapOf(
             HeroPair.of(a.heroId, b.heroId) to SocialPairState(
                 pair = HeroPair.of(a.heroId, b.heroId),
-                relationType = HeroRelationType.SWORN_SIBLING,
+                gameRelation = GameRelationState(relationType = HeroRelationType.SWORN_SIBLING),
             ),
             HeroPair.of(a.heroId, c.heroId) to SocialPairState(
                 pair = HeroPair.of(a.heroId, c.heroId),
-                relationType = HeroRelationType.SPOUSE,
+                gameRelation = GameRelationState(relationType = HeroRelationType.SPOUSE),
             ),
             HeroPair.of(b.heroId, c.heroId) to SocialPairState(
                 pair = HeroPair.of(b.heroId, c.heroId),
-                relationType = HeroRelationType.SIBLING,
+                gameRelation = GameRelationState(relationType = HeroRelationType.SIBLING),
             ),
         )
 
@@ -92,6 +92,6 @@ class DailySocialPacingAndWeightTest {
             event = DayTickEvent(GameDate(190, 3, 8), listOf(a, b, c)),
             existingPairs = pairs,
         )
-        assertTrue(outcomes.isEmpty())
+        assertEquals(1, outcomes.size)
     }
 }

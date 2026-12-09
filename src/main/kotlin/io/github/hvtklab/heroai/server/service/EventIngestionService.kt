@@ -14,6 +14,8 @@ import io.github.hvtklab.heroai.server.domain.memory.MemorySource
 import io.github.hvtklab.heroai.server.domain.memory.ParticipantRole
 import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
 import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
+import io.github.hvtklab.heroai.server.domain.social.GameRelationState
+import io.github.hvtklab.heroai.server.domain.social.ModCompatibilityState
 import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
 import io.github.hvtklab.heroai.server.domain.social.SocialPairState
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
@@ -104,6 +106,7 @@ class EventIngestionService(
                     campaignKey = campaignKey,
                     heroAId = pair.heroA.value,
                     heroBId = pair.heroB.value,
+                    gameDay = gameDay,
                     affinityScore = (existing?.affinityScore ?: 0) + delta,
                     battleCompat = ((existing?.battleCompat ?: 0) + result.dynamicCompatDelta)
                         .coerceAtMost(MAX_BATTLE_COMPAT),
@@ -124,9 +127,9 @@ class EventIngestionService(
         event: DayTickEvent,
     ): Pair<CampaignEntity, Int> {
         val gameDay = event.date.gameDay
-        val ym = event.date.year * 12 + event.date.month
+        val currentMonthIndex = event.date.year * 12 + event.date.month
         var nextSocialGameDay = campaign.lastSocialGameDay
-        var nextDecayYm = campaign.lastDecayYm
+        var nextDecayMonthIndex = campaign.lastDecayMonthIndex
         var queued = 0
 
         if (dailySocialProcessor.shouldRun(gameDay, nextSocialGameDay)) {
@@ -151,6 +154,7 @@ class EventIngestionService(
                         campaignKey = campaign.campaignKey,
                         heroAId = outcome.pair.heroA.value,
                         heroBId = outcome.pair.heroB.value,
+                        gameDay = gameDay,
                         affinityScore = outcome.newAffinityScore,
                         battleCompat = existing?.battleCompat ?: 0,
                         socialCompat = outcome.newSocialCompat,
@@ -166,7 +170,7 @@ class EventIngestionService(
                     category = outcome.memoryCategory,
                     cityId = outcome.cityId?.value,
                     content = outcome.memoryContent,
-                    participantIds = outcome.participantIds,
+                    participantIds = outcome.pair.toList(),
                     primaryCandidate = playerHeroId,
                 )
                 queued += enqueueCommands(campaign.campaignKey, gameDay, outcome.commands)
@@ -174,7 +178,7 @@ class EventIngestionService(
             nextSocialGameDay = gameDay
         }
 
-        if (ym > nextDecayYm) {
+        if (currentMonthIndex > nextDecayMonthIndex) {
             val pairEntities = socialPairDao.findActiveByCampaign(campaign.campaignKey)
             val entityByPair = pairEntities.associateBy {
                 HeroPair(HeroId(it.heroAId), HeroId(it.heroBId))
@@ -189,6 +193,7 @@ class EventIngestionService(
                 val existing = entityByPair.getValue(decay.pair)
                 socialPairDao.upsert(
                     existing.copy(
+                        gameDay = gameDay,
                         affinityScore = decay.newAffinityScore,
                         isReverted = false,
                     ),
@@ -196,16 +201,16 @@ class EventIngestionService(
                 decayCommands += decay.command
             }
             queued += enqueueCommands(campaign.campaignKey, gameDay, decayCommands)
-            nextDecayYm = ym
+            nextDecayMonthIndex = currentMonthIndex
         }
 
         val updatedCampaign = if (
             nextSocialGameDay != campaign.lastSocialGameDay ||
-            nextDecayYm != campaign.lastDecayYm
+            nextDecayMonthIndex != campaign.lastDecayMonthIndex
         ) {
             val saved = campaign.copy(
                 lastSocialGameDay = nextSocialGameDay,
-                lastDecayYm = nextDecayYm,
+                lastDecayMonthIndex = nextDecayMonthIndex,
             )
             campaignDao.upsert(saved)
             saved
@@ -269,10 +274,14 @@ class EventIngestionService(
 
     private fun SocialPairEntity.toState(pair: HeroPair): SocialPairState = SocialPairState(
         pair = pair,
-        affinityScore = affinityScore,
-        battleCompat = battleCompat,
-        socialCompat = socialCompat,
-        relationType = relationType,
+        gameRelation = GameRelationState(
+            estimatedPoints = affinityScore,
+            relationType = relationType,
+        ),
+        modCompat = ModCompatibilityState(
+            battleCompat = battleCompat,
+            socialCompat = socialCompat,
+        ),
         lastInteractionDay = lastInteractionDay,
     )
 

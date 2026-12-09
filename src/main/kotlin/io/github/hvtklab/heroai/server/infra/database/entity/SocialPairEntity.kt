@@ -7,9 +7,10 @@ import io.github.hvtklab.heroai.contract.common.HeroRelationType
 
 @Entity(
     tableName = "social_pairs",
-    primaryKeys = ["campaign_key", "hero_a_id", "hero_b_id"],
+    primaryKeys = ["campaign_key", "hero_a_id", "hero_b_id", "game_day"],
     indices = [
-        Index(value = ["campaign_key", "is_reverted"]),
+        Index(value = ["campaign_key", "is_reverted", "game_day"]),
+        Index(value = ["campaign_key", "hero_a_id", "hero_b_id", "is_reverted", "game_day"]),
     ],
 )
 data class SocialPairEntity(
@@ -19,6 +20,8 @@ data class SocialPairEntity(
     val heroAId: String,
     @ColumnInfo(name = "hero_b_id")
     val heroBId: String,
+    @ColumnInfo(name = "game_day")
+    val gameDay: Int,
     @ColumnInfo(name = "affinity_score")
     val affinityScore: Int = 0,
     @ColumnInfo(name = "battle_compat")

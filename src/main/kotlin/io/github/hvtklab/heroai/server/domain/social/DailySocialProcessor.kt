@@ -8,6 +8,7 @@ import io.github.hvtklab.heroai.contract.bridge.event.DayTickEvent
 import io.github.hvtklab.heroai.contract.bridge.event.HeroSnapshot
 import io.github.hvtklab.heroai.contract.common.HeroPair
 import io.github.hvtklab.heroai.contract.common.HeroRelationType
+import io.github.hvtklab.heroai.contract.common.RelationMetricDeltas
 import io.github.hvtklab.heroai.contract.common.i18n.HeroParam
 import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.common.i18n.TextParam
@@ -57,6 +58,18 @@ class DailySocialProcessor(
         return baseWeight * cityFactor * factionFactor
     }
 
+    fun computeArgueChance(
+        heroA: HeroSnapshot,
+        heroB: HeroSnapshot,
+        state: SocialPairState,
+        totalCompat: Int,
+    ): Int {
+        val base = baseArgueChance(totalCompat)
+        val relationMod = relationArgueModifier(state.relationType, maxOf(state.affinityScore, 0))
+        val traitMod = traitArgueModifier(heroA) + traitArgueModifier(heroB)
+        return (base + relationMod + traitMod).coerceIn(MIN_ARGUE_CHANCE_PERCENT, MAX_ARGUE_CHANCE_PERCENT)
+    }
+
     fun process(
         event: DayTickEvent,
         existingPairs: Map<HeroPair, SocialPairState>,
@@ -69,153 +82,170 @@ class DailySocialProcessor(
 
         if (byProvince.isEmpty()) return emptyList()
 
-        val inviters = byProvince.values.flatten().toMutableList()
-        val pairQuota = computePairQuota(inviters.size)
+        val eligibleHeroes = byProvince.values.flatten().toMutableList()
+        val pairQuota = computePairQuota(eligibleHeroes.size)
         if (pairQuota <= 0) return emptyList()
 
         val busyThisTick = hashSetOf<HeroId>()
         val outcomes = mutableListOf<SocialInteractionOutcome>()
-        val workingPairs = existingPairs.toMutableMap()
 
-        for (idx in inviters.indices) {
+        for (idx in eligibleHeroes.indices) {
             if (outcomes.size >= pairQuota) break
 
-            val swapIdx = idx + random.nextInt(inviters.size - idx)
-            val heroA = inviters[swapIdx]
-            inviters[swapIdx] = inviters[idx]
-            inviters[idx] = heroA
+            val swapIdx = idx + random.nextInt(eligibleHeroes.size - idx)
+            val heroA = eligibleHeroes[swapIdx]
+            eligibleHeroes[swapIdx] = eligibleHeroes[idx]
+            eligibleHeroes[idx] = heroA
 
             if (heroA.heroId in busyThisTick) continue
 
             val provincePeers = byProvince[heroA.provinceId] ?: continue
-            val candidates = buildCandidates(heroA, provincePeers, busyThisTick, workingPairs)
-            if (candidates.isEmpty()) continue
+            val choices = buildPeerChoices(heroA, provincePeers, busyThisTick, existingPairs)
+            if (choices.isEmpty()) continue
 
-            val chosen = pickWeightedCandidate(candidates)
-            val heroB = chosen.peer
+            val heroB = pickWeighted(choices)
             busyThisTick += heroA.heroId
             busyThisTick += heroB.heroId
 
             val pair = HeroPair.of(heroA.heroId, heroB.heroId)
-            val state = chosen.state ?: SocialPairState(pair = pair)
-            val outcome = resolveInteraction(heroA, heroB, state, chosen.points, chosen.totalCompat, playerHeroId)
-            outcomes += outcome
+            val state = existingPairs[pair] ?: SocialPairState(pair = pair)
+            val compatibility = PairCompatibility(
+                base = CompatibilityCalculator.evaluate(heroA, heroB),
+                dynamic = state.modCompat,
+            )
 
-            workingPairs[pair] = state.copy(
-                affinityScore = outcome.newAffinityScore,
-                socialCompat = outcome.newSocialCompat,
-                lastInteractionDay = event.date.gameDay,
+            outcomes += resolveInteraction(
+                heroA = heroA,
+                heroB = heroB,
+                state = state,
+                compatibility = compatibility,
+                playerHeroId = playerHeroId,
             )
         }
 
         return outcomes
     }
 
-    private fun buildCandidates(
+    private fun buildPeerChoices(
         heroA: HeroSnapshot,
         provincePeers: List<HeroSnapshot>,
         busyThisTick: Set<HeroId>,
-        pairs: Map<HeroPair, SocialPairState>,
-    ): List<WeightedCandidate> {
-        val candidates = mutableListOf<WeightedCandidate>()
+        existingPairs: Map<HeroPair, SocialPairState>,
+    ): List<WeightedChoice<HeroSnapshot>> {
+        val choices = mutableListOf<WeightedChoice<HeroSnapshot>>()
         for (heroB in provincePeers) {
             if (heroB.heroId == heroA.heroId || heroB.heroId in busyThisTick) continue
 
             val pair = HeroPair.of(heroA.heroId, heroB.heroId)
-            val state = pairs[pair]
+            val state = existingPairs[pair]
             val relationType = state?.relationType ?: HeroRelationType.STRANGER
-            if (relationType in protectedRelations) continue
-
-            val baseCompat = CompatibilityCalculator.evaluate(heroA, heroB).score
-            val totalCompat = baseCompat + (state?.totalDynamicCompat() ?: 0)
+            val compatibility = PairCompatibility(
+                base = CompatibilityCalculator.evaluate(heroA, heroB),
+                dynamic = state?.modCompat ?: ModCompatibilityState(),
+            )
             val points = maxOf(state?.affinityScore ?: 0, 0)
-            val isCourting = relationType == HeroRelationType.LOVER
-            val sameCity = heroA.cityId != null && heroA.cityId == heroB.cityId
-            val sameFaction = heroA.factionId != null && heroA.factionId == heroB.factionId
             val weight = computeCandidateWeight(
                 points = points,
-                totalCompat = totalCompat,
-                isCourting = isCourting,
-                sameCity = sameCity,
-                sameFaction = sameFaction,
+                totalCompat = compatibility.total,
+                isCourting = relationType == HeroRelationType.LOVER,
+                sameCity = heroA.cityId != null && heroA.cityId == heroB.cityId,
+                sameFaction = heroA.factionId != null && heroA.factionId == heroB.factionId,
             )
 
-            candidates += WeightedCandidate(heroB, state, points, totalCompat, weight)
+            choices += WeightedChoice(value = heroB, weight = weight)
         }
-        return candidates
+        return choices
     }
 
-    private fun pickWeightedCandidate(candidates: List<WeightedCandidate>): WeightedCandidate {
-        val totalWeight = candidates.sumOf { it.weight }
+    private fun <T> pickWeighted(choices: List<WeightedChoice<T>>): T {
+        val totalWeight = choices.sumOf { it.weight }
         var roll = random.nextDouble() * totalWeight
-        for (candidate in candidates) {
-            roll -= candidate.weight
-            if (roll <= 0.0) return candidate
+        for (choice in choices) {
+            roll -= choice.weight
+            if (roll <= 0.0) return choice.value
         }
-        return candidates.last()
+        return choices.last().value
     }
 
     private fun resolveInteraction(
         heroA: HeroSnapshot,
         heroB: HeroSnapshot,
         state: SocialPairState,
-        points: Int,
-        totalCompat: Int,
+        compatibility: PairCompatibility,
         playerHeroId: HeroId?,
     ): SocialInteractionOutcome {
-        val argueChance = if (totalCompat <= ARGUE_COMPAT_THRESHOLD) {
-            ((-totalCompat - 4) * 2 - points / 50).coerceIn(0, MAX_ARGUE_CHANCE_PERCENT)
-        } else {
-            0
-        }
-
+        val argueChance = computeArgueChance(heroA, heroB, state, compatibility.total)
         val involvesPlayer = playerHeroId != null && (heroA.heroId == playerHeroId || heroB.heroId == playerHeroId)
         val partner = if (heroA.heroId == playerHeroId) heroB else heroA
 
-        if (argueChance > 0 && random.nextInt(100) < argueChance) {
-            val newAffinity = (points + ARGUE_FAVOR_DELTA).coerceAtLeast(0)
-            val newSocialCompat = (state.socialCompat + ARGUE_SOCIAL_COMPAT_DELTA).coerceAtLeast(MIN_SOCIAL_COMPAT)
-            val commands = mutableListOf<ServerCommand>(
-                AdjustRelationMetricsCommand(
-                    commandId = nextCommandId(),
-                    pair = state.pair,
-                    favorDelta = ARGUE_FAVOR_DELTA,
-                ),
-            )
-            if (involvesPlayer) {
-                commands += ShowNotificationCommand(
-                    commandId = nextCommandId(),
-                    title = LocalizedText(
-                        templateKey = "social.conflict.title",
-                        fallbackText = "Disagreement",
-                    ),
-                    message = LocalizedText(
-                        templateKey = "social.conflict.body",
-                        params = mapOf(
-                            "hero" to HeroParam(partner.heroId, partner.name),
-                            "delta" to TextParam(ARGUE_FAVOR_DELTA.toString()),
-                        ),
-                        fallbackText = "${partner.name} visited and had a disagreement ($ARGUE_FAVOR_DELTA).",
-                    ),
-                    importance = NotificationImportance.LOW,
-                    subjectHeroId = partner.heroId,
-                )
-            }
+        return if (random.nextInt(100) < argueChance) {
+            buildConflictOutcome(heroA, heroB, state, involvesPlayer, partner)
+        } else {
+            buildHarmonyOutcome(heroA, heroB, state, compatibility.total, involvesPlayer, partner)
+        }
+    }
 
-            return SocialInteractionOutcome(
+    private fun buildConflictOutcome(
+        heroA: HeroSnapshot,
+        heroB: HeroSnapshot,
+        state: SocialPairState,
+        involvesPlayer: Boolean,
+        partner: HeroSnapshot,
+    ): SocialInteractionOutcome {
+        val points = maxOf(state.affinityScore, 0)
+        val newAffinity = (points + ARGUE_FAVOR_DELTA).coerceAtLeast(0)
+        val newSocialCompat = (state.modCompat.socialCompat + ARGUE_SOCIAL_COMPAT_DELTA)
+            .coerceAtLeast(MIN_SOCIAL_COMPAT)
+
+        val commands = mutableListOf<ServerCommand>(
+            AdjustRelationMetricsCommand(
+                commandId = nextCommandId(),
                 pair = state.pair,
-                participantIds = listOf(heroA.heroId, heroB.heroId),
-                kind = SocialInteractionKind.CONFLICT,
-                favorDelta = ARGUE_FAVOR_DELTA,
-                newAffinityScore = newAffinity,
-                newSocialCompat = newSocialCompat,
-                memoryCategory = MemoryCategory.CONFLICT,
-                memoryContent = "${heroA.name} and ${heroB.name} disagreed during a social visit ($ARGUE_FAVOR_DELTA).",
-                cityId = heroA.cityId ?: heroB.cityId,
-                commands = commands,
+                deltas = RelationMetricDeltas(favor = ARGUE_FAVOR_DELTA),
+            ),
+        )
+        if (involvesPlayer) {
+            commands += ShowNotificationCommand(
+                commandId = nextCommandId(),
+                title = LocalizedText(
+                    templateKey = "social.conflict.title",
+                    fallbackText = "Disagreement",
+                ),
+                message = LocalizedText(
+                    templateKey = "social.conflict.body",
+                    params = mapOf(
+                        "hero" to HeroParam(partner.heroId, partner.name),
+                        "delta" to TextParam(ARGUE_FAVOR_DELTA.toString()),
+                    ),
+                    fallbackText = "${partner.name} visited and had a disagreement ($ARGUE_FAVOR_DELTA).",
+                ),
+                importance = NotificationImportance.LOW,
+                subjectHeroId = partner.heroId,
             )
         }
 
+        return SocialInteractionOutcome(
+            pair = state.pair,
+            kind = SocialInteractionKind.CONFLICT,
+            favorDelta = ARGUE_FAVOR_DELTA,
+            newAffinityScore = newAffinity,
+            newSocialCompat = newSocialCompat,
+            memoryCategory = MemoryCategory.CONFLICT,
+            memoryContent = "${heroA.name} and ${heroB.name} disagreed during a social visit ($ARGUE_FAVOR_DELTA).",
+            cityId = heroA.cityId ?: heroB.cityId,
+            commands = commands,
+        )
+    }
+
+    private fun buildHarmonyOutcome(
+        heroA: HeroSnapshot,
+        heroB: HeroSnapshot,
+        state: SocialPairState,
+        totalCompat: Int,
+        involvesPlayer: Boolean,
+        partner: HeroSnapshot,
+    ): SocialInteractionOutcome {
+        val points = maxOf(state.affinityScore, 0)
         var gain = random.nextInt(MIN_BASE_HARMONY_GAIN, MAX_BASE_HARMONY_GAIN_EXCLUSIVE) +
             (totalCompat / 4).coerceIn(-10, 15)
         if (state.relationType == HeroRelationType.LOVER) {
@@ -223,19 +253,19 @@ class DailySocialProcessor(
         }
         gain = maxOf(MIN_FINAL_HARMONY_GAIN, gain)
 
-        val cap = if (state.relationType == HeroRelationType.LOVER) LOVER_AFFINITY_CAP else FRIEND_AFFINITY_CAP
+        val cap = if (state.relationType in closeBondRelations) CLOSE_BOND_AFFINITY_CAP else FRIEND_AFFINITY_CAP
         val newAffinity = minOf(cap, points + gain)
         val newSocialCompat = if (totalCompat >= 0) {
-            minOf(MAX_SOCIAL_COMPAT, state.socialCompat + HARMONY_SOCIAL_COMPAT_DELTA)
+            minOf(MAX_SOCIAL_COMPAT, state.modCompat.socialCompat + HARMONY_SOCIAL_COMPAT_DELTA)
         } else {
-            state.socialCompat
+            state.modCompat.socialCompat
         }
 
         val commands = mutableListOf<ServerCommand>(
             AdjustRelationMetricsCommand(
                 commandId = nextCommandId(),
                 pair = state.pair,
-                favorDelta = gain,
+                deltas = RelationMetricDeltas(favor = gain),
             ),
         )
         if (involvesPlayer) {
@@ -260,7 +290,6 @@ class DailySocialProcessor(
 
         return SocialInteractionOutcome(
             pair = state.pair,
-            participantIds = listOf(heroA.heroId, heroB.heroId),
             kind = SocialInteractionKind.HARMONY,
             favorDelta = gain,
             newAffinityScore = newAffinity,
@@ -272,13 +301,39 @@ class DailySocialProcessor(
         )
     }
 
-    private data class WeightedCandidate(
-        val peer: HeroSnapshot,
-        val state: SocialPairState?,
-        val points: Int,
-        val totalCompat: Int,
-        val weight: Double,
-    )
+    private fun baseArgueChance(totalCompat: Int): Int = when {
+        totalCompat >= 25 -> 5
+        totalCompat >= 10 -> 8
+        totalCompat >= -4 -> 12
+        else -> 16 + (-totalCompat - 5) * 2
+    }
+
+    private fun relationArgueModifier(relationType: HeroRelationType, points: Int): Int = when (relationType) {
+        HeroRelationType.SWORN_SIBLING,
+        HeroRelationType.SPOUSE,
+        HeroRelationType.PARENT,
+        HeroRelationType.CHILD,
+        HeroRelationType.SIBLING,
+        -> -3
+
+        HeroRelationType.LOVER,
+        HeroRelationType.CLOSE_FRIEND,
+        HeroRelationType.FRIEND,
+        -> -(points / 250)
+
+        HeroRelationType.RIVAL -> 15
+        HeroRelationType.ACQUAINTANCE,
+        HeroRelationType.STRANGER,
+        -> 0
+    }
+
+    private fun traitArgueModifier(hero: HeroSnapshot): Int {
+        val normalized = hero.traits.map { it.trim().lowercase() }
+        var mod = 0
+        if (normalized.any { it in hotTemperedTraits }) mod += HOT_TEMPERED_ARGUE_MODIFIER
+        if (normalized.any { it in calmTraits }) mod += CALM_ARGUE_MODIFIER
+        return mod
+    }
 
     companion object {
         const val DEFAULT_INTERVAL_DAYS = 7
@@ -287,8 +342,10 @@ class DailySocialProcessor(
         const val SAME_CITY_WEIGHT_MULTIPLIER = 1.5
         const val SAME_FACTION_WEIGHT_MULTIPLIER = 1.35
 
-        const val ARGUE_COMPAT_THRESHOLD = -5
-        const val MAX_ARGUE_CHANCE_PERCENT = 40
+        const val MIN_ARGUE_CHANCE_PERCENT = 5
+        const val MAX_ARGUE_CHANCE_PERCENT = 50
+        const val HOT_TEMPERED_ARGUE_MODIFIER = 4
+        const val CALM_ARGUE_MODIFIER = -2
         const val ARGUE_FAVOR_DELTA = -15
         const val ARGUE_SOCIAL_COMPAT_DELTA = -2
         const val MIN_SOCIAL_COMPAT = -10
@@ -300,14 +357,29 @@ class DailySocialProcessor(
         const val HARMONY_SOCIAL_COMPAT_DELTA = 1
         const val MAX_SOCIAL_COMPAT = 6
         const val FRIEND_AFFINITY_CAP = 1400
-        const val LOVER_AFFINITY_CAP = 1800
+        const val CLOSE_BOND_AFFINITY_CAP = 1800
 
-        private val protectedRelations: Set<HeroRelationType> = setOf(
+        private val closeBondRelations: Set<HeroRelationType> = setOf(
+            HeroRelationType.LOVER,
             HeroRelationType.SWORN_SIBLING,
             HeroRelationType.SPOUSE,
             HeroRelationType.PARENT,
             HeroRelationType.CHILD,
             HeroRelationType.SIBLING,
+        )
+
+        private val hotTemperedTraits: Set<String> = setOf(
+            "proud",
+            "hottempered",
+            "arrogant",
+            "reckless",
+        )
+
+        private val calmTraits: Set<String> = setOf(
+            "calm",
+            "humble",
+            "gentle",
+            "wise",
         )
     }
 }

@@ -77,14 +77,11 @@ class BattleBondProcessorTest {
 
         assertEquals(listOf(playerId, xiahou, xunYu), result.participantIds)
         for (adj in adjustments) {
-            assertTrue(adj.favorDelta in 4..8)
-            assertTrue(adj.respectDelta in 2..5)
-            assertTrue(adj.gratitudeDelta in 1..4)
-            assertTrue(adj.approvalDelta in 1..3)
-            assertEquals(
-                adj.favorDelta + adj.respectDelta + adj.gratitudeDelta + adj.approvalDelta,
-                result.pairDeltas[adj.pair],
-            )
+            assertTrue(adj.deltas.favor in 4..8)
+            assertTrue(adj.deltas.respect in 2..5)
+            assertTrue(adj.deltas.gratitude in 1..4)
+            assertTrue(adj.deltas.approval in 1..3)
+            assertEquals(adj.deltas.total, result.pairDeltas[adj.pair])
         }
     }
 
@@ -110,10 +107,10 @@ class BattleBondProcessorTest {
         assertEquals(BattleBondProcessor.LOST_DYNAMIC_COMPAT, result.dynamicCompatDelta)
         val adj = result.commands.single() as AdjustRelationMetricsCommand
         assertEquals(HeroPair.of(guanYu, zhangFei), adj.pair)
-        assertTrue(adj.favorDelta in 1..3)
-        assertEquals(0, adj.respectDelta)
-        assertTrue(adj.gratitudeDelta in 1..2)
-        assertEquals(0, adj.approvalDelta)
+        assertTrue(adj.deltas.favor in 1..3)
+        assertEquals(0, adj.deltas.respect)
+        assertTrue(adj.deltas.gratitude in 1..2)
+        assertEquals(0, adj.deltas.approval)
         assertTrue(adj.commandId.value.startsWith("cmd-"))
         assertEquals(40, adj.commandId.value.length)
     }

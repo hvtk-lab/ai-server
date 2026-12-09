@@ -20,7 +20,8 @@ import kotlin.test.assertTrue
 class DailySocialHarmonyTest {
     @Test
     fun increasesAffinityAndSocialCompatOnCompatiblePairAndCapsFriendAt1400() {
-        val processor = DailySocialProcessor(random = Random(42))
+        val harmonySeed = findHarmonySeed(Random(42))
+        val processor = DailySocialProcessor(random = Random(harmonySeed))
         val prov = ProvinceId("prov_xu")
         val faction = FactionId("shu")
 
@@ -44,9 +45,11 @@ class DailySocialHarmonyTest {
         val existing = mapOf(
             pair to SocialPairState(
                 pair = pair,
-                affinityScore = 1390,
-                socialCompat = 5,
-                relationType = HeroRelationType.CLOSE_FRIEND,
+                gameRelation = GameRelationState(
+                    estimatedPoints = 1390,
+                    relationType = HeroRelationType.CLOSE_FRIEND,
+                ),
+                modCompat = ModCompatibilityState(socialCompat = 5),
             ),
         )
 
@@ -68,25 +71,36 @@ class DailySocialHarmonyTest {
     }
 
     @Test
-    fun allowsCourtingLoverAbove1400UpTo1800() {
-        val processor = DailySocialProcessor(random = Random(42))
+    fun allowsCloseBondsAndLoversAbove1400UpTo1800() {
+        val harmonySeed = findHarmonySeed(Random(99))
+        val processor = DailySocialProcessor(random = Random(harmonySeed))
         val prov = ProvinceId("prov_xu")
         val a = HeroSnapshot(heroId = HeroId("hero_a"), name = "A", provinceId = prov)
         val b = HeroSnapshot(heroId = HeroId("hero_b"), name = "B", provinceId = prov)
         val pair = HeroPair.of(a.heroId, b.heroId)
-        val existing = mapOf(
-            pair to SocialPairState(
-                pair = pair,
-                affinityScore = 1790,
-                relationType = HeroRelationType.LOVER,
-            ),
-        )
 
-        val outcomes = processor.process(
-            event = DayTickEvent(GameDate(190, 5, 8), listOf(a, b)),
-            existingPairs = existing,
-        )
+        for (relation in listOf(HeroRelationType.LOVER, HeroRelationType.SWORN_SIBLING, HeroRelationType.SPOUSE)) {
+            val existing = mapOf(
+                pair to SocialPairState(
+                    pair = pair,
+                    gameRelation = GameRelationState(
+                        estimatedPoints = 1790,
+                        relationType = relation,
+                    ),
+                ),
+            )
+            val outcomes = DailySocialProcessor(random = Random(harmonySeed)).process(
+                event = DayTickEvent(GameDate(190, 5, 8), listOf(a, b)),
+                existingPairs = existing,
+            )
+            assertEquals(1800, outcomes.single().newAffinityScore, "Expected 1800 cap for $relation")
+        }
+    }
 
-        assertEquals(1800, outcomes.single().newAffinityScore)
+    private fun findHarmonySeed(base: Random): Int = (1..200).first { seed ->
+        val r = Random(seed)
+        r.nextInt(2) // swapIdx
+        r.nextDouble() // roll
+        r.nextInt(100) >= 50
     }
 }

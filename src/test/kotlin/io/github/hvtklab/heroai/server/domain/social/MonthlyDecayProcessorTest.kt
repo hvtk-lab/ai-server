@@ -21,20 +21,26 @@ class MonthlyDecayProcessorTest {
             pairs = listOf(
                 SocialPairState(
                     pair = friendPair,
-                    affinityScore = 1_200, // 1200 * 0.05 / 12 = 5
-                    relationType = HeroRelationType.CLOSE_FRIEND,
+                    gameRelation = GameRelationState(
+                        estimatedPoints = 1_200, // 1200 * 0.05 / 12 = 5
+                        relationType = HeroRelationType.CLOSE_FRIEND,
+                    ),
                     lastInteractionDay = 600,
                 ),
                 SocialPairState(
                     pair = loverPair,
-                    affinityScore = 100, // min 3
-                    relationType = HeroRelationType.LOVER,
+                    gameRelation = GameRelationState(
+                        estimatedPoints = 100, // min 3
+                        relationType = HeroRelationType.LOVER,
+                    ),
                     lastInteractionDay = 600,
                 ),
                 SocialPairState(
                     pair = recentPair,
-                    affinityScore = 500,
-                    relationType = HeroRelationType.FRIEND,
+                    gameRelation = GameRelationState(
+                        estimatedPoints = 500,
+                        relationType = HeroRelationType.FRIEND,
+                    ),
                     lastInteractionDay = 700, // 300 days <= 360 -> no decay
                 ),
             ),
@@ -44,12 +50,12 @@ class MonthlyDecayProcessorTest {
         val friendDecay = outcomes[0]
         assertEquals(friendPair, friendDecay.pair)
         assertEquals(1_195, friendDecay.newAffinityScore)
-        assertEquals(-5, (friendDecay.command as AdjustRelationMetricsCommand).favorDelta)
+        assertEquals(-5, (friendDecay.command as AdjustRelationMetricsCommand).deltas.favor)
 
         val loverDecay = outcomes[1]
         assertEquals(loverPair, loverDecay.pair)
         assertEquals(97, loverDecay.newAffinityScore)
-        assertEquals(-3, (loverDecay.command as AdjustRelationMetricsCommand).favorDelta)
+        assertEquals(-3, (loverDecay.command as AdjustRelationMetricsCommand).deltas.favor)
     }
 
     @Test
@@ -65,8 +71,10 @@ class MonthlyDecayProcessorTest {
         val pairs = protectedTypes.mapIndexed { idx, rel ->
             SocialPairState(
                 pair = HeroPair.of(HeroId("a"), HeroId("p_$idx")),
-                affinityScore = 1_200,
-                relationType = rel,
+                gameRelation = GameRelationState(
+                    estimatedPoints = 1_200,
+                    relationType = rel,
+                ),
                 lastInteractionDay = 100,
             )
         }

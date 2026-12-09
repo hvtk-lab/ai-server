@@ -2,6 +2,7 @@ package io.github.hvtklab.heroai.server.domain.social
 
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
 import io.github.hvtklab.heroai.contract.common.HeroRelationType
+import io.github.hvtklab.heroai.contract.common.RelationMetricDeltas
 import io.github.hvtklab.heroai.contract.common.id.CommandId
 import kotlin.math.roundToInt
 import kotlin.uuid.ExperimentalUuidApi
@@ -37,7 +38,7 @@ class MonthlyDecayProcessor(
                 command = AdjustRelationMetricsCommand(
                     commandId = nextCommandId(),
                     pair = state.pair,
-                    favorDelta = -actualDrop,
+                    deltas = RelationMetricDeltas(favor = -actualDrop),
                 ),
             )
         }
