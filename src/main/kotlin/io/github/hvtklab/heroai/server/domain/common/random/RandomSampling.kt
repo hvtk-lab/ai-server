@@ -7,8 +7,10 @@ import kotlin.random.Random
  */
 object RandomSampling {
     /**
-     * Weighted Roulette Wheel (Fitness Proportionate Selection) in O(n).
+     * Weighted Roulette Wheel (Fitness Proportionate Selection).
      * Each choice is selected with probability `choice.weight / totalWeight`.
+     *
+     * Complexity: Time `O(N)`, Space `O(1)` extra where `N = choices.size`.
      */
     fun <T> pickWeighted(
         choices: List<WeightedChoice<T>>,
@@ -27,8 +29,11 @@ object RandomSampling {
     }
 
     /**
-     * Fisher-Yates Partial Shuffle in O(k) where k is the number of visited items.
+     * Fisher-Yates Partial Shuffle.
      * Invokes [onNext] for each uniformly sampled unique item and stops early when [onNext] returns `false`.
+     *
+     * Complexity: Time `O(N)` copy + `O(K)` swaps (`O(N)` worst-case), Space `O(N)` for the mutable copy,
+     * where `N = items.size` and `K <= N` is the number of visited items before early stop.
      */
     fun <T> forEachPartialShuffled(
         items: List<T>,

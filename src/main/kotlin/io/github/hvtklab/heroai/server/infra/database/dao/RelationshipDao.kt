@@ -10,6 +10,11 @@ interface RelationshipDao {
     @Upsert
     suspend fun upsert(relationship: RelationshipEntity)
 
+    /**
+     * Finds the latest non-reverted snapshot for one canonical pair via B-Tree index seek.
+     *
+     * Complexity: Time `O(log R)`, Space `O(1)` where `R` is total rows in `relationships`.
+     */
     @Query(
         "SELECT * FROM relationships " +
             "WHERE campaign_key = :campaignKey " +
@@ -25,6 +30,11 @@ interface RelationshipDao {
         heroBId: String,
     ): RelationshipEntity?
 
+    /**
+     * Loads the latest non-reverted snapshot per pair for a campaign, sorted by total relation points.
+     *
+     * Complexity: Time `O(R_c log R_c)`, Space `O(R_c)` due to grouping and sorting `R_c` active campaign rows.
+     */
     @Query(
         "SELECT r.* FROM relationships r " +
             "INNER JOIN (" +
@@ -42,6 +52,11 @@ interface RelationshipDao {
     )
     suspend fun findActiveByCampaign(campaignKey: String): List<RelationshipEntity>
 
+    /**
+     * Soft-reverts all active snapshots strictly after [cutoffGameDay].
+     *
+     * Complexity: Time `O(log R + K)` via `(campaign_key, is_reverted, game_day)` index range update, where `K` = reverted rows.
+     */
     @Query(
         "UPDATE relationships SET is_reverted = 1 " +
             "WHERE campaign_key = :campaignKey AND is_reverted = 0 AND game_day > :cutoffGameDay",

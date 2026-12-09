@@ -21,6 +21,11 @@ class BattleBondProcessor(
     private val random: Random = Random.Default,
     private val nextCommandId: () -> CommandId = { CommandId("cmd-${Uuid.generateV7()}") },
 ) {
+    /**
+     * Computes battle bond metric deltas and dynamic compatibility for all C(U, 2) unordered participant pairs.
+     *
+     * Complexity: Time `O(P + U^2)`, Space `O(U^2)` where `P = event.participantIds.size` and `U <= P` is unique count.
+     */
     fun process(
         event: BattleEndedEvent,
         playerHeroId: HeroId? = null,

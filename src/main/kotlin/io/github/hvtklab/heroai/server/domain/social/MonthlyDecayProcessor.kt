@@ -12,6 +12,11 @@ import kotlin.uuid.Uuid
 class MonthlyDecayProcessor(
     private val nextCommandId: () -> CommandId = { CommandId("cmd-${Uuid.generateV7()}") },
 ) {
+    /**
+     * Evaluates monthly affinity decay for non-protected pairs inactive for more than [INACTIVITY_DAYS_THRESHOLD] days.
+     *
+     * Complexity: Time `O(R)`, Space `O(D)` where `R = relationships.size` and `D <= R` is the number of decayed pairs.
+     */
     fun process(
         currentGameDay: Int,
         relationships: List<Relationship>,

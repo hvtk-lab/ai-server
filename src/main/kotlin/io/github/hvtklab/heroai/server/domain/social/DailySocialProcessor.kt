@@ -60,6 +60,11 @@ class DailySocialProcessor(
         return baseWeight * cityFactor * factionFactor
     }
 
+    /**
+     * Computes the final conflict probability percentage in `[5, 50]`.
+     *
+     * Complexity: Time `O(T_a + T_b)`, Space `O(T_a + T_b)` due to trait normalization.
+     */
     fun computeArgueChance(
         heroA: HeroSnapshot,
         heroB: HeroSnapshot,
@@ -72,6 +77,14 @@ class DailySocialProcessor(
         return (base + relationMod + traitMod).coerceIn(MIN_ARGUE_CHANCE_PERCENT, MAX_ARGUE_CHANCE_PERCENT)
     }
 
+    /**
+     * Runs one province-scoped weekly social tick via partial Fisher-Yates initiator selection and weighted roulette peer choice.
+     *
+     * Complexity:
+     * - Time: Typical `O(N + Q * M * (T + 1))`, Worst-case `O(N * M * (T + 1))` when initiators repeatedly fail to find idle peers;
+     *   where `N = event.heroes.size`, `Q <= N / 2` is [computePairQuota], `M <= N` is province peer count, and `T` is avg traits per hero.
+     * - Space: `O(N + Q)` for province grouping, `busyThisTick` hash set, and generated outcomes.
+     */
     fun process(
         event: DayTickEvent,
         existingRelationships: Map<HeroPair, Relationship>,
@@ -125,6 +138,11 @@ class DailySocialProcessor(
         return outcomes
     }
 
+    /**
+     * Builds weighted roulette candidates from idle peers in the same province.
+     *
+     * Complexity: Time `O(M * (T + 1))`, Space `O(M)` where `M = provincePeers.size` and `T` is avg traits per hero.
+     */
     private fun buildPeerChoices(
         heroA: HeroSnapshot,
         provincePeers: List<HeroSnapshot>,
@@ -336,6 +354,9 @@ class DailySocialProcessor(
         -> 0
     }
 
+    /**
+     * Complexity: Time `O(T)`, Space `O(T)` where `T = hero.traits.size`.
+     */
     private fun traitArgueModifier(hero: HeroSnapshot): Int {
         val normalized = hero.traits.map { it.trim().lowercase() }
         var mod = 0

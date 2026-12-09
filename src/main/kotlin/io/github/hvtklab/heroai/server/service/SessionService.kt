@@ -26,6 +26,12 @@ class SessionService(
 ) {
     private val activeCampaignKey = AtomicReference<CampaignKey?>(null)
 
+    /**
+     * Registers or updates campaign timeline cursor, soft-reverting future state on save-load rewind.
+     *
+     * Complexity: Time `O(log M + log R + log Q + K_rev)` on rewind (indexed SQLite range updates across
+     * `K_rev` future rows); `O(log C)` when advancing forward (`C` = campaigns).
+     */
     suspend fun syncSession(request: SessionSyncRequest): SessionSyncResponse {
         val key = CampaignKeyHasher.hash(request.campaign)
         val incomingDay = request.currentDate.gameDay

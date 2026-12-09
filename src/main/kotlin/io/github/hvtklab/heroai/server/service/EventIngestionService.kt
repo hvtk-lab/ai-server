@@ -37,6 +37,11 @@ class EventIngestionService(
     private val monthlyDecayProcessor: MonthlyDecayProcessor,
     private val transactionRunner: TransactionRunner,
 ) {
+    /**
+     * Ingests a batch of bridge events atomically inside a single database transaction.
+     *
+     * Complexity: Sum of event handlers (`O(E_battle * (P + U^2 log R) + E_tick * (R log R + Q * M * T))` across the batch).
+     */
     suspend fun ingest(request: BridgeEventBatchRequest): EventIngestionResult =
         transactionRunner.inTransaction {
             var campaign = campaignDao.findByKey(request.campaignKey.value)
@@ -69,6 +74,12 @@ class EventIngestionService(
             )
         }
 
+    /**
+     * Persists battle memories and updates `C(U, 2)` relationship snapshots with capped battle compatibility.
+     *
+     * Complexity: Time `O(P + U^2 * log R)` (indexed SQLite lookup/upsert per unordered pair), Space `O(U^2)`,
+     * where `P` = participant list length, `U` = unique participants, and `R` = rows in `relationships`.
+     */
     private suspend fun handleBattleEnded(
         campaignKey: String,
         playerHeroId: HeroId,
@@ -115,6 +126,14 @@ class EventIngestionService(
         return enqueueCommands(campaignKey, gameDay, result.commands)
     }
 
+    /**
+     * Triggers weekly province social simulation and/or monthly affinity decay when due for the current game date.
+     *
+     * Complexity:
+     * - Social tick due: Time `O(R log R + N + Q * M * (T + 1) + Q * log R)`, Space `O(R + N + Q)`.
+     * - Monthly decay due: Time `O(R log R)`, Space `O(R)`.
+     * (`R` = relationships in campaign, `N` = heroes, `Q` = social quota, `M` = province peers, `T` = avg traits).
+     */
     private suspend fun handleDayTick(
         campaign: CampaignEntity,
         playerHeroId: HeroId,
@@ -200,6 +219,9 @@ class EventIngestionService(
         return updatedCampaign to queued
     }
 
+    /**
+     * Complexity: Time `O(P)`, Space `O(P)` where `P = participantIds.size`.
+     */
     private suspend fun insertMemory(
         campaignKey: String,
         gameDay: Int,
@@ -232,6 +254,9 @@ class EventIngestionService(
         memoryDao.insertParticipants(participants)
     }
 
+    /**
+     * Complexity: Time `O(C * log K)` (JSON encode + Room batch insert), Space `O(C)` where `C = commands.size`, `K = queued rows`.
+     */
     private suspend fun enqueueCommands(
         campaignKey: String,
         gameDay: Int,

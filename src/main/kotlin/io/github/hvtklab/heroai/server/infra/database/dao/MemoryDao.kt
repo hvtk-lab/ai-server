@@ -14,12 +14,18 @@ interface MemoryDao {
     @Insert
     suspend fun insertParticipants(participants: List<MemoryParticipantEntity>)
 
+    /**
+     * Complexity: Time `O(log M + K)` via `(campaign_key, is_reverted, game_day)` index range update (`K` = reverted rows).
+     */
     @Query(
         "UPDATE memories SET is_reverted = 1 " +
             "WHERE campaign_key = :campaignKey AND is_reverted = 0 AND game_day > :cutoffGameDay",
     )
     suspend fun markRevertedAfter(campaignKey: String, cutoffGameDay: Int)
 
+    /**
+     * Complexity: Time `O(log M + K_c log K_c)`, Space `O(K_c)` where `K_c` = active memories in campaign.
+     */
     @Query(
         "SELECT * FROM memories " +
             "WHERE campaign_key = :campaignKey AND is_reverted = 0 " +
@@ -27,6 +33,9 @@ interface MemoryDao {
     )
     suspend fun findActiveByCampaign(campaignKey: String): List<MemoryEntity>
 
+    /**
+     * Complexity: Time `O(log P + K_h log K_h)`, Space `O(K_h)` joining `memory_participants` for [heroId].
+     */
     @Query(
         "SELECT m.* FROM memories m " +
             "JOIN memory_participants mp ON m.id = mp.memory_id " +
@@ -35,12 +44,18 @@ interface MemoryDao {
     )
     suspend fun findActiveByHero(campaignKey: String, heroId: String): List<MemoryEntity>
 
+    /**
+     * Complexity: Time `O(log M)` indexed count scan.
+     */
     @Query(
         "SELECT COUNT(*) FROM memories " +
             "WHERE campaign_key = :campaignKey AND is_reverted = 0",
     )
     suspend fun countActiveByCampaign(campaignKey: String): Long
 
+    /**
+     * Complexity: Time `O(T_hits + H log H)`, Space `O(H)` where `T_hits` = FTS5 posting list scan and `H` = matched active rows.
+     */
     @Query(
         "SELECT m.* FROM memories m " +
             "JOIN memories_fts fts ON m.rowid = fts.rowid " +
