@@ -1,0 +1,26 @@
+package io.github.hvtklab.heroai.server.db
+
+import androidx.room3.ColumnInfo
+import androidx.room3.Entity
+import androidx.room3.Index
+import androidx.room3.PrimaryKey
+
+@Entity(
+    tableName = "memories",
+    indices = [
+        Index(value = ["campaign_key", "is_reverted", "game_day"]),
+    ],
+)
+data class MemoryEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    @ColumnInfo(name = "campaign_key")
+    val campaignKey: String,
+    @ColumnInfo(name = "hero_id")
+    val heroId: String,
+    @ColumnInfo(name = "game_day")
+    val gameDay: Int,
+    val content: String,
+    @ColumnInfo(name = "is_reverted")
+    val isReverted: Boolean = false,
+)
