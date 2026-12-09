@@ -11,9 +11,9 @@ import kotlin.test.assertTrue
 class OfficerProficiencyClassifierTest {
     @Test
     fun classifiesAllThreeMartialTracksWithTieBreaking() {
-        val vanguard = hero(isCivil = false, stats = HeroStats(rule = 80, force = 95, will = 70))
-        val commander = hero(isCivil = false, stats = HeroStats(rule = 92, force = 80, will = 92))
-        val defender = hero(isCivil = false, stats = HeroStats(rule = 80, force = 70, will = 90))
+        val vanguard = hero(isCivil = false, stats = HeroStats(leadership = 80, valor = 95, will = 70))
+        val commander = hero(isCivil = false, stats = HeroStats(leadership = 92, valor = 80, will = 92))
+        val defender = hero(isCivil = false, stats = HeroStats(leadership = 80, valor = 70, will = 90))
 
         assertEquals(OfficerTrack.VANGUARD, OfficerProficiencyClassifier.classify(vanguard).track)
         assertEquals(OfficerTrack.COMMANDER, OfficerProficiencyClassifier.classify(commander).track)
@@ -22,9 +22,9 @@ class OfficerProficiencyClassifierTest {
 
     @Test
     fun classifiesAllThreeCivilTracksWithTieBreaking() {
-        val admin = hero(isCivil = true, stats = HeroStats(wise = 85, politics = 90, charm = 85))
-        val diplomat = hero(isCivil = true, stats = HeroStats(wise = 80, politics = 70, charm = 80))
-        val strategist = hero(isCivil = true, stats = HeroStats(wise = 96, politics = 80, charm = 75))
+        val admin = hero(isCivil = true, stats = HeroStats(intelligence = 85, politics = 90, charm = 85))
+        val diplomat = hero(isCivil = true, stats = HeroStats(intelligence = 80, politics = 70, charm = 80))
+        val strategist = hero(isCivil = true, stats = HeroStats(intelligence = 96, politics = 80, charm = 75))
 
         assertEquals(OfficerTrack.ADMINISTRATOR, OfficerProficiencyClassifier.classify(admin).track)
         assertEquals(OfficerTrack.DIPLOMAT, OfficerProficiencyClassifier.classify(diplomat).track)
@@ -33,11 +33,11 @@ class OfficerProficiencyClassifierTest {
 
     @Test
     fun computesStatTiersAtExactThresholds() {
-        val t0 = hero(stats = HeroStats(force = 39, rule = 30, will = 30))
-        val t1 = hero(stats = HeroStats(force = 40, rule = 30, will = 30))
-        val t2 = hero(stats = HeroStats(force = 55, rule = 30, will = 30))
-        val t3 = hero(stats = HeroStats(force = 70, rule = 30, will = 30))
-        val t4 = hero(stats = HeroStats(force = 85, rule = 30, will = 30))
+        val t0 = hero(stats = HeroStats(leadership = 30, valor = 39, will = 30))
+        val t1 = hero(stats = HeroStats(leadership = 30, valor = 40, will = 30))
+        val t2 = hero(stats = HeroStats(leadership = 30, valor = 55, will = 30))
+        val t3 = hero(stats = HeroStats(leadership = 30, valor = 70, will = 30))
+        val t4 = hero(stats = HeroStats(leadership = 30, valor = 85, will = 30))
 
         assertEquals(0, OfficerProficiencyClassifier.classify(t0).tier)
         assertEquals(1, OfficerProficiencyClassifier.classify(t1).tier)
@@ -48,10 +48,10 @@ class OfficerProficiencyClassifierTest {
 
     @Test
     fun computesMeritTiersAndTakesMaxOfStatAndMerit() {
-        val lowStatHighMerit = hero(stats = HeroStats(force = 35, rule = 30, will = 30), merit = 35_000)
-        val justBelowTier1 = hero(stats = HeroStats(force = 35, rule = 30, will = 30), merit = 6_999)
-        val exactTier1 = hero(stats = HeroStats(force = 35, rule = 30, will = 30), merit = 7_000)
-        val highStatLowMerit = hero(stats = HeroStats(force = 88, rule = 50, will = 50), merit = 1_000)
+        val lowStatHighMerit = hero(stats = HeroStats(leadership = 30, valor = 35, will = 30), merit = 35_000)
+        val justBelowTier1 = hero(stats = HeroStats(leadership = 30, valor = 35, will = 30), merit = 6_999)
+        val exactTier1 = hero(stats = HeroStats(leadership = 30, valor = 35, will = 30), merit = 7_000)
+        val highStatLowMerit = hero(stats = HeroStats(leadership = 50, valor = 88, will = 50), merit = 1_000)
 
         assertEquals(5, OfficerProficiencyClassifier.classify(lowStatHighMerit).tier)
         assertEquals(0, OfficerProficiencyClassifier.classify(justBelowTier1).tier)

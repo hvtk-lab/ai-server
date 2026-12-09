@@ -28,12 +28,12 @@ class CompatibilityTraitTest {
     fun penalizesWineClashMutualPrideJealousyAndIndifference() {
         val highTierProudWineJealous = hero(
             id = "a",
-            stats = HeroStats(force = 90, rule = 50, will = 50), // tier 4
+            stats = HeroStats(leadership = 50, valor = 90, will = 50), // tier 4
             traits = listOf("LikeWine", "Proud"),
         )
         val lowTierProudHateWineJealousIndiff = hero(
             id = "b",
-            stats = HeroStats(force = 55, rule = 40, will = 40), // tier 2 -> gap2 (-6)
+            stats = HeroStats(leadership = 40, valor = 55, will = 40), // tier 2 -> gap2 (-6)
             traits = listOf("HateWine", "Proud", "Jealous", "Indifferent"),
         )
 

@@ -14,14 +14,14 @@ class CompatibilityFactionAndClampTest {
             heroId = HeroId("a"),
             name = "A",
             factionId = FactionId("shu"),
-            stats = HeroStats(force = 90),
+            stats = HeroStats(valor = 90),
             traits = listOf("LikeWine", "LikeBook", "LikeHorse"),
         )
         val b = HeroSnapshot(
             heroId = HeroId("b"),
             name = "B",
             factionId = FactionId("shu"),
-            stats = HeroStats(force = 90),
+            stats = HeroStats(valor = 90),
             traits = listOf("likewine", "likebook", "likehorse"),
         )
 

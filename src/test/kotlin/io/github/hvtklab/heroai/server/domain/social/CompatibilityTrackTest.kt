@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
 class CompatibilityTrackTest {
     @Test
     fun rewardsComplementaryMartialAndCivilTracksWhenTierDiffAtMostOne() {
-        val vanguard = hero("a", isCivil = false, stats = HeroStats(force = 90, rule = 70, will = 70))
-        val strategist = hero("b", isCivil = true, stats = HeroStats(wise = 90, politics = 70, charm = 70))
+        val vanguard = hero("a", isCivil = false, stats = HeroStats(leadership = 70, valor = 90, will = 70))
+        val strategist = hero("b", isCivil = true, stats = HeroStats(intelligence = 90, politics = 70, charm = 70))
 
         val eval = CompatibilityCalculator.evaluate(vanguard, strategist)
 
@@ -21,9 +21,9 @@ class CompatibilityTrackTest {
 
     @Test
     fun rewardsSameTrackMoreThanSameBranch() {
-        val vanguardA = hero("a", isCivil = false, stats = HeroStats(force = 90, rule = 60, will = 60))
-        val vanguardB = hero("b", isCivil = false, stats = HeroStats(force = 88, rule = 60, will = 60))
-        val commander = hero("c", isCivil = false, stats = HeroStats(rule = 88, force = 60, will = 60))
+        val vanguardA = hero("a", isCivil = false, stats = HeroStats(leadership = 60, valor = 90, will = 60))
+        val vanguardB = hero("b", isCivil = false, stats = HeroStats(leadership = 60, valor = 88, will = 60))
+        val commander = hero("c", isCivil = false, stats = HeroStats(leadership = 88, valor = 60, will = 60))
 
         val sameTrack = CompatibilityCalculator.evaluate(vanguardA, vanguardB)
         val sameBranch = CompatibilityCalculator.evaluate(vanguardA, commander)
@@ -37,9 +37,9 @@ class CompatibilityTrackTest {
 
     @Test
     fun penalizesModerateAndLargeTierGaps() {
-        val tier4 = hero("a", isCivil = false, stats = HeroStats(force = 90, rule = 50, will = 50))
-        val tier2 = hero("b", isCivil = false, stats = HeroStats(force = 55, rule = 40, will = 40))
-        val tier1 = hero("c", isCivil = false, stats = HeroStats(force = 40, rule = 30, will = 30))
+        val tier4 = hero("a", isCivil = false, stats = HeroStats(leadership = 50, valor = 90, will = 50))
+        val tier2 = hero("b", isCivil = false, stats = HeroStats(leadership = 40, valor = 55, will = 40))
+        val tier1 = hero("c", isCivil = false, stats = HeroStats(leadership = 30, valor = 40, will = 30))
 
         val gap2 = CompatibilityCalculator.evaluate(tier4, tier2)
         val gap3 = CompatibilityCalculator.evaluate(tier4, tier1)

@@ -11,25 +11,25 @@ object OfficerProficiencyClassifier {
         val stats = hero.stats
         val (track, mainStat) = if (!hero.isCivil) {
             when {
-                stats.force >= stats.rule && stats.force >= stats.will ->
-                    OfficerTrack.VANGUARD to stats.force
+                stats.valor >= stats.leadership && stats.valor >= stats.will ->
+                    OfficerTrack.VANGUARD to stats.valor
 
-                stats.rule >= stats.will ->
-                    OfficerTrack.COMMANDER to stats.rule
+                stats.leadership >= stats.will ->
+                    OfficerTrack.COMMANDER to stats.leadership
 
                 else ->
-                    OfficerTrack.DEFENDER to (stats.rule + stats.will) / 2
+                    OfficerTrack.DEFENDER to (stats.leadership + stats.will) / 2
             }
         } else {
             when {
-                stats.politics >= stats.wise && stats.politics >= stats.charm ->
+                stats.politics >= stats.intelligence && stats.politics >= stats.charm ->
                     OfficerTrack.ADMINISTRATOR to stats.politics
 
-                stats.charm >= stats.wise ->
+                stats.charm >= stats.intelligence ->
                     OfficerTrack.DIPLOMAT to stats.charm
 
                 else ->
-                    OfficerTrack.STRATEGIST to stats.wise
+                    OfficerTrack.STRATEGIST to stats.intelligence
             }
         }
 
