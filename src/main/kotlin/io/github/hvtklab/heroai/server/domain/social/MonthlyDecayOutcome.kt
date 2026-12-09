@@ -6,5 +6,5 @@ import io.github.hvtklab.heroai.contract.common.RelationMetrics
 data class MonthlyDecayOutcome(
     val updated: Relationship,
     val delta: RelationMetrics,
-    val command: ServerCommand,
+    val command: ServerCommand?,
 )

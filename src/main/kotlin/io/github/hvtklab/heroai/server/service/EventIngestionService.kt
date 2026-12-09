@@ -184,6 +184,7 @@ class EventIngestionService(
             val decays = monthlyDecayProcessor.process(
                 currentGameDay = gameDay,
                 relationships = relationships,
+                playerHeroId = playerHeroId,
             )
             val decayCommands = mutableListOf<ServerCommand>()
             for (decay in decays) {
@@ -193,7 +194,7 @@ class EventIngestionService(
                         gameDay = gameDay,
                     ),
                 )
-                decayCommands += decay.command
+                decay.command?.let { decayCommands += it }
             }
             queued += enqueueCommands(campaign.campaignKey, gameDay, decayCommands)
             nextDecayMonthIndex = currentMonthIndex

@@ -7,15 +7,17 @@ import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MonthlyDecayProcessorTest {
     @Test
-    fun decaysInactiveFriendsAndLoversAfter360Days() {
+    fun decaysEachMetricIndependentlyAfter372DaysAndEmitsCommandsOnlyForPlayerPairs() {
         val processor = MonthlyDecayProcessor()
-        val friendPair = HeroPair.of(HeroId("a"), HeroId("b"))
-        val loverPair = HeroPair.of(HeroId("a"), HeroId("c"))
-        val recentPair = HeroPair.of(HeroId("a"), HeroId("d"))
+        val player = HeroId("a")
+        val friendPair = HeroPair.of(player, HeroId("b"))
+        val npcLoverPair = HeroPair.of(HeroId("c"), HeroId("d"))
+        val recentPair = HeroPair.of(player, HeroId("e"))
 
         val outcomes = processor.process(
             currentGameDay = 1_000,
@@ -23,34 +25,44 @@ class MonthlyDecayProcessorTest {
                 Relationship(
                     pair = friendPair,
                     type = HeroRelationType.CLOSE_FRIEND,
-                    metrics = RelationMetrics(favor = 1_200), // 1200 * 0.05 / 12 = 5
-                    lastInteractionDay = 600,
+                    metrics = RelationMetrics(
+                        favor = 1_200, // 5
+                        respect = 480, // 2
+                        gratitude = 100, // min 1
+                        approval = 0, // 0
+                    ),
+                    lastInteractionDay = 600, // 400 > 372
                 ),
                 Relationship(
-                    pair = loverPair,
+                    pair = npcLoverPair,
                     type = HeroRelationType.LOVER,
-                    metrics = RelationMetrics(favor = 100), // min 3
+                    metrics = RelationMetrics(favor = 0, respect = 600, gratitude = 240, approval = 10),
                     lastInteractionDay = 600,
                 ),
                 Relationship(
                     pair = recentPair,
                     type = HeroRelationType.FRIEND,
                     metrics = RelationMetrics(favor = 500),
-                    lastInteractionDay = 700, // 300 days <= 360 -> no decay
+                    lastInteractionDay = 628, // 372 <= 372 -> no decay yet
                 ),
             ),
+            playerHeroId = player,
         )
 
         assertEquals(2, outcomes.size)
+
         val friendDecay = outcomes[0]
         assertEquals(friendPair, friendDecay.updated.pair)
-        assertEquals(1_195, friendDecay.updated.metrics.total)
-        assertEquals(-5, (friendDecay.command as AdjustRelationMetricsCommand).delta.favor)
+        assertEquals(RelationMetrics(favor = -5, respect = -2, gratitude = -1, approval = 0), friendDecay.delta)
+        assertEquals(RelationMetrics(favor = 1_195, respect = 478, gratitude = 99, approval = 0), friendDecay.updated.metrics)
+        val cmd = friendDecay.command as AdjustRelationMetricsCommand
+        assertEquals(friendDecay.delta, cmd.delta)
 
-        val loverDecay = outcomes[1]
-        assertEquals(loverPair, loverDecay.updated.pair)
-        assertEquals(97, loverDecay.updated.metrics.total)
-        assertEquals(-3, (loverDecay.command as AdjustRelationMetricsCommand).delta.favor)
+        val npcLoverDecay = outcomes[1]
+        assertEquals(npcLoverPair, npcLoverDecay.updated.pair)
+        assertEquals(RelationMetrics(favor = 0, respect = -3, gratitude = -1, approval = -1), npcLoverDecay.delta)
+        assertEquals(RelationMetrics(favor = 0, respect = 597, gratitude = 239, approval = 9), npcLoverDecay.updated.metrics)
+        assertNull(npcLoverDecay.command)
     }
 
     @Test
@@ -72,7 +84,7 @@ class MonthlyDecayProcessorTest {
             )
         }
 
-        val outcomes = processor.process(currentGameDay = 1_000, relationships = relationships)
+        val outcomes = processor.process(currentGameDay = 1_000, relationships = relationships, playerHeroId = HeroId("a"))
         assertTrue(outcomes.isEmpty())
     }
 }
