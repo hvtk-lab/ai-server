@@ -38,7 +38,7 @@ interface SocialPairDao {
             "AND sp.hero_b_id = latest.hero_b_id " +
             "AND sp.game_day = latest.max_game_day " +
             "AND sp.is_reverted = 0 " +
-            "ORDER BY sp.affinity_score DESC, sp.hero_a_id ASC, sp.hero_b_id ASC",
+            "ORDER BY (sp.favor + sp.respect + sp.gratitude + sp.approval) DESC, sp.hero_a_id ASC, sp.hero_b_id ASC",
     )
     suspend fun findActiveByCampaign(campaignKey: String): List<SocialPairEntity>
 

@@ -3,6 +3,7 @@ package io.github.hvtklab.heroai.server.domain.social
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
 import io.github.hvtklab.heroai.contract.common.HeroPair
 import io.github.hvtklab.heroai.contract.common.HeroRelationType
+import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,29 +19,23 @@ class MonthlyDecayProcessorTest {
 
         val outcomes = processor.process(
             currentGameDay = 1_000,
-            pairs = listOf(
-                SocialPairState(
+            relationships = listOf(
+                Relationship(
                     pair = friendPair,
-                    gameRelation = GameRelationState(
-                        estimatedPoints = 1_200, // 1200 * 0.05 / 12 = 5
-                        relationType = HeroRelationType.CLOSE_FRIEND,
-                    ),
+                    type = HeroRelationType.CLOSE_FRIEND,
+                    metrics = RelationMetrics(favor = 1_200), // 1200 * 0.05 / 12 = 5
                     lastInteractionDay = 600,
                 ),
-                SocialPairState(
+                Relationship(
                     pair = loverPair,
-                    gameRelation = GameRelationState(
-                        estimatedPoints = 100, // min 3
-                        relationType = HeroRelationType.LOVER,
-                    ),
+                    type = HeroRelationType.LOVER,
+                    metrics = RelationMetrics(favor = 100), // min 3
                     lastInteractionDay = 600,
                 ),
-                SocialPairState(
+                Relationship(
                     pair = recentPair,
-                    gameRelation = GameRelationState(
-                        estimatedPoints = 500,
-                        relationType = HeroRelationType.FRIEND,
-                    ),
+                    type = HeroRelationType.FRIEND,
+                    metrics = RelationMetrics(favor = 500),
                     lastInteractionDay = 700, // 300 days <= 360 -> no decay
                 ),
             ),
@@ -48,14 +43,14 @@ class MonthlyDecayProcessorTest {
 
         assertEquals(2, outcomes.size)
         val friendDecay = outcomes[0]
-        assertEquals(friendPair, friendDecay.pair)
-        assertEquals(1_195, friendDecay.newAffinityScore)
-        assertEquals(-5, (friendDecay.command as AdjustRelationMetricsCommand).deltas.favor)
+        assertEquals(friendPair, friendDecay.updated.pair)
+        assertEquals(1_195, friendDecay.updated.metrics.total)
+        assertEquals(-5, (friendDecay.command as AdjustRelationMetricsCommand).delta.favor)
 
         val loverDecay = outcomes[1]
-        assertEquals(loverPair, loverDecay.pair)
-        assertEquals(97, loverDecay.newAffinityScore)
-        assertEquals(-3, (loverDecay.command as AdjustRelationMetricsCommand).deltas.favor)
+        assertEquals(loverPair, loverDecay.updated.pair)
+        assertEquals(97, loverDecay.updated.metrics.total)
+        assertEquals(-3, (loverDecay.command as AdjustRelationMetricsCommand).delta.favor)
     }
 
     @Test
@@ -68,18 +63,16 @@ class MonthlyDecayProcessorTest {
             HeroRelationType.CHILD,
             HeroRelationType.SIBLING,
         )
-        val pairs = protectedTypes.mapIndexed { idx, rel ->
-            SocialPairState(
+        val relationships = protectedTypes.mapIndexed { idx, rel ->
+            Relationship(
                 pair = HeroPair.of(HeroId("a"), HeroId("p_$idx")),
-                gameRelation = GameRelationState(
-                    estimatedPoints = 1_200,
-                    relationType = rel,
-                ),
+                type = rel,
+                metrics = RelationMetrics(favor = 1_200),
                 lastInteractionDay = 100,
             )
         }
 
-        val outcomes = processor.process(currentGameDay = 1_000, pairs = pairs)
+        val outcomes = processor.process(currentGameDay = 1_000, relationships = relationships)
         assertTrue(outcomes.isEmpty())
     }
 }

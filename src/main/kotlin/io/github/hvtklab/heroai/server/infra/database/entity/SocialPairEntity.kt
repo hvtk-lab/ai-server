@@ -22,8 +22,14 @@ data class SocialPairEntity(
     val heroBId: String,
     @ColumnInfo(name = "game_day")
     val gameDay: Int,
-    @ColumnInfo(name = "affinity_score")
-    val affinityScore: Int = 0,
+    @ColumnInfo(name = "favor")
+    val favor: Int = 0,
+    @ColumnInfo(name = "respect")
+    val respect: Int = 0,
+    @ColumnInfo(name = "gratitude")
+    val gratitude: Int = 0,
+    @ColumnInfo(name = "approval")
+    val approval: Int = 0,
     @ColumnInfo(name = "battle_compat")
     val battleCompat: Int = 0,
     @ColumnInfo(name = "social_compat")
@@ -35,5 +41,6 @@ data class SocialPairEntity(
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,
 ) {
-    fun totalDynamicCompat(): Int = battleCompat + socialCompat
+    val totalRelationPoints: Int
+        get() = favor + respect + gratitude + approval
 }

@@ -106,7 +106,7 @@ class SocialPairRewindTest {
                 earlyPair.heroB.value,
             )
             assertNotNull(snapDay10)
-            val affinityAtDay10 = snapDay10.affinityScore
+            val affinityAtDay10 = snapDay10.totalRelationPoints
             val battleCompatAtDay10 = snapDay10.battleCompat
             assertEquals(BattleBondProcessor.WON_DYNAMIC_COMPAT, battleCompatAtDay10)
 
@@ -146,7 +146,7 @@ class SocialPairRewindTest {
                 earlyPair.heroB.value,
             )
             assertNotNull(snapDay50)
-            assertTrue(snapDay50.affinityScore > affinityAtDay10)
+            assertTrue(snapDay50.totalRelationPoints > affinityAtDay10)
             assertEquals(BattleBondProcessor.WON_DYNAMIC_COMPAT * 2, snapDay50.battleCompat)
             assertEquals(2, db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value).size)
 
@@ -167,7 +167,7 @@ class SocialPairRewindTest {
             )
             assertNotNull(restoredEarly)
             assertEquals(day10.gameDay, restoredEarly.gameDay)
-            assertEquals(affinityAtDay10, restoredEarly.affinityScore)
+            assertEquals(affinityAtDay10, restoredEarly.totalRelationPoints)
             assertEquals(battleCompatAtDay10, restoredEarly.battleCompat)
 
             // Brand-new pair from Day 50 disappears after rewind
@@ -180,7 +180,7 @@ class SocialPairRewindTest {
 
             val activeAfterRewind = db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value)
             assertEquals(1, activeAfterRewind.size)
-            assertEquals(affinityAtDay10, activeAfterRewind.single().affinityScore)
+            assertEquals(affinityAtDay10, activeAfterRewind.single().totalRelationPoints)
         } finally {
             db.close()
             tempDir.deleteRecursively()

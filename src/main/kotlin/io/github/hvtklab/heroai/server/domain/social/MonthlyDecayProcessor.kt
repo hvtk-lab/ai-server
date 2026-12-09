@@ -2,7 +2,7 @@ package io.github.hvtklab.heroai.server.domain.social
 
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
 import io.github.hvtklab.heroai.contract.common.HeroRelationType
-import io.github.hvtklab.heroai.contract.common.RelationMetricDeltas
+import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.id.CommandId
 import kotlin.math.roundToInt
 import kotlin.uuid.ExperimentalUuidApi
@@ -14,31 +14,38 @@ class MonthlyDecayProcessor(
 ) {
     fun process(
         currentGameDay: Int,
-        pairs: List<SocialPairState>,
+        relationships: List<Relationship>,
     ): List<MonthlyDecayOutcome> {
         val outcomes = mutableListOf<MonthlyDecayOutcome>()
 
-        for (state in pairs) {
-            if (state.affinityScore <= 0) continue
-            if (state.relationType in protectedRelations) continue
-            if (state.lastInteractionDay <= 0) continue
-            if ((currentGameDay - state.lastInteractionDay) <= INACTIVITY_DAYS_THRESHOLD) continue
+        for (relationship in relationships) {
+            val totalPoints = relationship.metrics.total
+            if (totalPoints <= 0) continue
+            if (relationship.type in protectedRelations) continue
+            if (relationship.lastInteractionDay <= 0) continue
+            if ((currentGameDay - relationship.lastInteractionDay) <= INACTIVITY_DAYS_THRESHOLD) continue
 
             val plannedDrop = maxOf(
                 MIN_MONTHLY_DECAY,
-                (state.affinityScore * ANNUAL_DECAY_RATE / 12.0).roundToInt(),
+                (totalPoints * ANNUAL_DECAY_RATE / 12.0).roundToInt(),
             )
-            val newAffinity = (state.affinityScore - plannedDrop).coerceAtLeast(0)
-            val actualDrop = state.affinityScore - newAffinity
+            val actualDrop = minOf(totalPoints, plannedDrop)
             if (actualDrop <= 0) continue
 
+            val delta = RelationMetrics(favor = -actualDrop)
+            val updated = relationship.copy(
+                metrics = relationship.metrics.copy(
+                    favor = (relationship.metrics.favor - actualDrop).coerceAtLeast(0),
+                ),
+            )
+
             outcomes += MonthlyDecayOutcome(
-                pair = state.pair,
-                newAffinityScore = newAffinity,
+                updated = updated,
+                delta = delta,
                 command = AdjustRelationMetricsCommand(
                     commandId = nextCommandId(),
-                    pair = state.pair,
-                    deltas = RelationMetricDeltas(favor = -actualDrop),
+                    pair = relationship.pair,
+                    delta = delta,
                 ),
             )
         }

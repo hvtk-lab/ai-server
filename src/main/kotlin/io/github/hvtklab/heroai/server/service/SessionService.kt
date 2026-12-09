@@ -29,7 +29,7 @@ class SessionService(
     suspend fun syncSession(request: SessionSyncRequest): SessionSyncResponse {
         val key = CampaignKeyHasher.hash(request.campaign)
         val incomingDay = request.currentDate.gameDay
-        val incomingMonthIndex = request.currentDate.year * 12 + request.currentDate.month
+        val incomingMonthIndex = request.currentDate.inWholeMonths
         var rewoundFromDay: Int? = null
 
         transactionRunner.inTransaction {

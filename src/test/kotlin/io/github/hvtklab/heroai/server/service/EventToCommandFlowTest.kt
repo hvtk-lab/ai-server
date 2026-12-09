@@ -109,7 +109,7 @@ class EventToCommandFlowTest {
             // Verify social pair updated with capped battleCompat = 15
             val pairs = db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value)
             assertEquals(1, pairs.size)
-            assertTrue(pairs.single().affinityScore > 0)
+            assertTrue(pairs.single().totalRelationPoints > 0)
             assertEquals(15, pairs.single().battleCompat)
 
             // Poll returns 12 commands; ack removes them; second poll is empty

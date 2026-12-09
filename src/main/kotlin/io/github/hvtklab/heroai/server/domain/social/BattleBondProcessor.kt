@@ -6,7 +6,7 @@ import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
 import io.github.hvtklab.heroai.contract.bridge.command.ShowNotificationCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
 import io.github.hvtklab.heroai.contract.common.HeroPair
-import io.github.hvtklab.heroai.contract.common.RelationMetricDeltas
+import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.i18n.CityParam
 import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.common.i18n.TextParam
@@ -31,7 +31,7 @@ class BattleBondProcessor(
         }
 
         val commands = mutableListOf<ServerCommand>()
-        val pairDeltas = mutableMapOf<HeroPair, Int>()
+        val pairDeltas = mutableMapOf<HeroPair, RelationMetrics>()
 
         for (i in 0 until participants.lastIndex) {
             for (j in i + 1 until participants.size) {
@@ -53,7 +53,7 @@ class BattleBondProcessor(
                     approvalDelta = 0
                 }
 
-                val deltas = RelationMetricDeltas(
+                val delta = RelationMetrics(
                     favor = favorDelta,
                     respect = respectDelta,
                     gratitude = gratitudeDelta,
@@ -62,10 +62,10 @@ class BattleBondProcessor(
                 commands += AdjustRelationMetricsCommand(
                     commandId = nextCommandId(),
                     pair = pair,
-                    deltas = deltas,
+                    delta = delta,
                 )
 
-                pairDeltas[pair] = deltas.total
+                pairDeltas[pair] = delta
             }
         }
 

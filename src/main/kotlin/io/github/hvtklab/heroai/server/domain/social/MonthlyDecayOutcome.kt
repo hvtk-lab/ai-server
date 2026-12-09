@@ -1,10 +1,10 @@
 package io.github.hvtklab.heroai.server.domain.social
 
 import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
-import io.github.hvtklab.heroai.contract.common.HeroPair
+import io.github.hvtklab.heroai.contract.common.RelationMetrics
 
 data class MonthlyDecayOutcome(
-    val pair: HeroPair,
-    val newAffinityScore: Int,
+    val updated: Relationship,
+    val delta: RelationMetrics,
     val command: ServerCommand,
 )

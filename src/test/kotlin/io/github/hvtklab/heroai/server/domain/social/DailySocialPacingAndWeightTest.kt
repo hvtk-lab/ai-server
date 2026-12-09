@@ -74,23 +74,23 @@ class DailySocialPacingAndWeightTest {
         val c = HeroSnapshot(heroId = HeroId("c"), name = "C", provinceId = prov)
 
         val pairs = mapOf(
-            HeroPair.of(a.heroId, b.heroId) to SocialPairState(
+            HeroPair.of(a.heroId, b.heroId) to Relationship(
                 pair = HeroPair.of(a.heroId, b.heroId),
-                gameRelation = GameRelationState(relationType = HeroRelationType.SWORN_SIBLING),
+                type = HeroRelationType.SWORN_SIBLING,
             ),
-            HeroPair.of(a.heroId, c.heroId) to SocialPairState(
+            HeroPair.of(a.heroId, c.heroId) to Relationship(
                 pair = HeroPair.of(a.heroId, c.heroId),
-                gameRelation = GameRelationState(relationType = HeroRelationType.SPOUSE),
+                type = HeroRelationType.SPOUSE,
             ),
-            HeroPair.of(b.heroId, c.heroId) to SocialPairState(
+            HeroPair.of(b.heroId, c.heroId) to Relationship(
                 pair = HeroPair.of(b.heroId, c.heroId),
-                gameRelation = GameRelationState(relationType = HeroRelationType.SIBLING),
+                type = HeroRelationType.SIBLING,
             ),
         )
 
         val outcomes = processor.process(
             event = DayTickEvent(GameDate(190, 3, 8), listOf(a, b, c)),
-            existingPairs = pairs,
+            existingRelationships = pairs,
         )
         assertEquals(1, outcomes.size)
     }

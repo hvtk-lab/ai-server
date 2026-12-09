@@ -7,17 +7,16 @@ import io.github.hvtklab.heroai.contract.bridge.event.BridgeEventBatchRequest
 import io.github.hvtklab.heroai.contract.bridge.event.DayTickEvent
 import io.github.hvtklab.heroai.contract.bridge.event.PlayerDecisionEvent
 import io.github.hvtklab.heroai.contract.common.HeroPair
-import io.github.hvtklab.heroai.contract.common.HeroRelationType
+import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
 import io.github.hvtklab.heroai.server.domain.memory.MemorySource
 import io.github.hvtklab.heroai.server.domain.memory.ParticipantRole
 import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
 import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
-import io.github.hvtklab.heroai.server.domain.social.GameRelationState
-import io.github.hvtklab.heroai.server.domain.social.ModCompatibilityState
+import io.github.hvtklab.heroai.server.domain.social.DynamicCompatibility
 import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
-import io.github.hvtklab.heroai.server.domain.social.SocialPairState
+import io.github.hvtklab.heroai.server.domain.social.Relationship
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
@@ -100,22 +99,17 @@ class EventIngestionService(
                 campaignKey = campaignKey,
                 heroAId = pair.heroA.value,
                 heroBId = pair.heroB.value,
-            )
-            socialPairDao.upsert(
-                SocialPairEntity(
-                    campaignKey = campaignKey,
-                    heroAId = pair.heroA.value,
-                    heroBId = pair.heroB.value,
-                    gameDay = gameDay,
-                    affinityScore = (existing?.affinityScore ?: 0) + delta,
-                    battleCompat = ((existing?.battleCompat ?: 0) + result.dynamicCompatDelta)
+            )?.toRelationship(pair) ?: Relationship(pair = pair)
+
+            val updated = existing.copy(
+                metrics = existing.metrics + delta,
+                compatibility = existing.compatibility.copy(
+                    battle = (existing.compatibility.battle + result.dynamicCompatDelta)
                         .coerceAtMost(MAX_BATTLE_COMPAT),
-                    socialCompat = existing?.socialCompat ?: 0,
-                    relationType = existing?.relationType ?: HeroRelationType.STRANGER,
-                    lastInteractionDay = gameDay,
-                    isReverted = false,
                 ),
+                lastInteractionDay = gameDay,
             )
+            socialPairDao.upsert(updated.toEntity(campaignKey = campaignKey, gameDay = gameDay))
         }
 
         return enqueueCommands(campaignKey, gameDay, result.commands)
@@ -127,40 +121,27 @@ class EventIngestionService(
         event: DayTickEvent,
     ): Pair<CampaignEntity, Int> {
         val gameDay = event.date.gameDay
-        val currentMonthIndex = event.date.year * 12 + event.date.month
+        val currentMonthIndex = event.date.inWholeMonths
         var nextSocialGameDay = campaign.lastSocialGameDay
         var nextDecayMonthIndex = campaign.lastDecayMonthIndex
         var queued = 0
 
         if (dailySocialProcessor.shouldRun(gameDay, nextSocialGameDay)) {
-            val pairEntities = socialPairDao.findActiveByCampaign(campaign.campaignKey)
-            val pairMap = pairEntities.associate { entity ->
-                val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
-                pair to entity.toState(pair)
-            }
+            val relationships = socialPairDao.findActiveByCampaign(campaign.campaignKey)
+                .associate { entity ->
+                    val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
+                    pair to entity.toRelationship(pair)
+                }
             val outcomes = dailySocialProcessor.process(
                 event = event,
-                existingPairs = pairMap,
+                existingRelationships = relationships,
                 playerHeroId = playerHeroId,
             )
             for (outcome in outcomes) {
-                val existing = socialPairDao.findActivePair(
-                    campaignKey = campaign.campaignKey,
-                    heroAId = outcome.pair.heroA.value,
-                    heroBId = outcome.pair.heroB.value,
-                )
                 socialPairDao.upsert(
-                    SocialPairEntity(
+                    outcome.updated.toEntity(
                         campaignKey = campaign.campaignKey,
-                        heroAId = outcome.pair.heroA.value,
-                        heroBId = outcome.pair.heroB.value,
                         gameDay = gameDay,
-                        affinityScore = outcome.newAffinityScore,
-                        battleCompat = existing?.battleCompat ?: 0,
-                        socialCompat = outcome.newSocialCompat,
-                        relationType = existing?.relationType ?: HeroRelationType.STRANGER,
-                        lastInteractionDay = gameDay,
-                        isReverted = false,
                     ),
                 )
                 insertMemory(
@@ -170,7 +151,7 @@ class EventIngestionService(
                     category = outcome.memoryCategory,
                     cityId = outcome.cityId?.value,
                     content = outcome.memoryContent,
-                    participantIds = outcome.pair.toList(),
+                    participantIds = outcome.updated.pair.toList(),
                     primaryCandidate = playerHeroId,
                 )
                 queued += enqueueCommands(campaign.campaignKey, gameDay, outcome.commands)
@@ -179,23 +160,21 @@ class EventIngestionService(
         }
 
         if (currentMonthIndex > nextDecayMonthIndex) {
-            val pairEntities = socialPairDao.findActiveByCampaign(campaign.campaignKey)
-            val entityByPair = pairEntities.associateBy {
-                HeroPair(HeroId(it.heroAId), HeroId(it.heroBId))
-            }
-            val pairStates = entityByPair.map { (pair, entity) -> entity.toState(pair) }
+            val relationships = socialPairDao.findActiveByCampaign(campaign.campaignKey)
+                .map { entity ->
+                    val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
+                    entity.toRelationship(pair)
+                }
             val decays = monthlyDecayProcessor.process(
                 currentGameDay = gameDay,
-                pairs = pairStates,
+                relationships = relationships,
             )
             val decayCommands = mutableListOf<ServerCommand>()
             for (decay in decays) {
-                val existing = entityByPair.getValue(decay.pair)
                 socialPairDao.upsert(
-                    existing.copy(
+                    decay.updated.toEntity(
+                        campaignKey = campaign.campaignKey,
                         gameDay = gameDay,
-                        affinityScore = decay.newAffinityScore,
-                        isReverted = false,
                     ),
                 )
                 decayCommands += decay.command
@@ -272,17 +251,39 @@ class EventIngestionService(
         return commands.size
     }
 
-    private fun SocialPairEntity.toState(pair: HeroPair): SocialPairState = SocialPairState(
+    private fun SocialPairEntity.toRelationship(pair: HeroPair): Relationship = Relationship(
         pair = pair,
-        gameRelation = GameRelationState(
-            estimatedPoints = affinityScore,
-            relationType = relationType,
+        type = relationType,
+        metrics = RelationMetrics(
+            favor = favor,
+            respect = respect,
+            gratitude = gratitude,
+            approval = approval,
         ),
-        modCompat = ModCompatibilityState(
-            battleCompat = battleCompat,
-            socialCompat = socialCompat,
+        compatibility = DynamicCompatibility(
+            battle = battleCompat,
+            social = socialCompat,
         ),
         lastInteractionDay = lastInteractionDay,
+    )
+
+    private fun Relationship.toEntity(
+        campaignKey: String,
+        gameDay: Int,
+    ): SocialPairEntity = SocialPairEntity(
+        campaignKey = campaignKey,
+        heroAId = pair.heroA.value,
+        heroBId = pair.heroB.value,
+        gameDay = gameDay,
+        favor = metrics.favor,
+        respect = metrics.respect,
+        gratitude = metrics.gratitude,
+        approval = metrics.approval,
+        battleCompat = compatibility.battle,
+        socialCompat = compatibility.social,
+        relationType = type,
+        lastInteractionDay = lastInteractionDay,
+        isReverted = false,
     )
 
     companion object {
