@@ -11,6 +11,7 @@ import io.github.hvtklab.heroai.contract.dashboard.ServerStatusDto
 import io.github.hvtklab.heroai.server.domain.campaign.CampaignKeyHasher
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
+import io.github.hvtklab.heroai.server.infra.database.dao.PendingChoiceDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
 import io.github.hvtklab.heroai.server.infra.database.dao.RelationshipDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
@@ -23,6 +24,7 @@ class SessionService(
     private val pendingCommandDao: PendingCommandDao,
     private val transactionRunner: TransactionRunner,
     private val serverVersion: String = "0.1.0",
+    private val pendingChoiceDao: PendingChoiceDao? = null,
 ) {
     private val activeCampaignKey = AtomicReference<CampaignKey?>(null)
 
@@ -53,6 +55,10 @@ class SessionService(
                     cutoffGameDay = incomingDay,
                 )
                 pendingCommandDao.markRevertedAfter(
+                    campaignKey = key.value,
+                    cutoffGameDay = incomingDay,
+                )
+                pendingChoiceDao?.markRevertedAfter(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
                 )
