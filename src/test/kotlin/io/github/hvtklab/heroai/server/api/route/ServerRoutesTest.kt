@@ -10,6 +10,7 @@ import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.contract.common.id.ScenarioId
 import io.github.hvtklab.heroai.contract.dashboard.ServerStatusDto
 import io.github.hvtklab.heroai.server.api.config.heroAiModule
+import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import io.github.hvtklab.heroai.server.service.SessionService
 import io.ktor.client.request.get
@@ -34,7 +35,7 @@ class ServerRoutesTest {
         val db = openHeroAiDatabase(File(tempDir, "memory.db").absolutePath)
 
         try {
-            val service = SessionService(db)
+            val service = SessionService(db.campaignDao(), db.memoryDao(), RoomTransactionRunner(db))
             application {
                 heroAiModule(service)
             }

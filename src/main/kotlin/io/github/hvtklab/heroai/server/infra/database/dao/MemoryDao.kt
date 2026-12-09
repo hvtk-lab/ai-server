@@ -4,11 +4,15 @@ import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEntity
 
 @Dao
 interface MemoryDao {
     @Insert
     suspend fun insert(memory: MemoryEntity): Long
+
+    @Insert
+    suspend fun insertParticipants(participants: List<MemoryParticipantEntity>)
 
     @Query(
         "UPDATE memories SET is_reverted = 1 " +
@@ -22,6 +26,14 @@ interface MemoryDao {
             "ORDER BY game_day DESC, id DESC",
     )
     suspend fun findActiveByCampaign(campaignKey: String): List<MemoryEntity>
+
+    @Query(
+        "SELECT m.* FROM memories m " +
+            "JOIN memory_participants mp ON m.id = mp.memory_id " +
+            "WHERE m.campaign_key = :campaignKey AND m.is_reverted = 0 AND mp.hero_id = :heroId " +
+            "ORDER BY m.game_day DESC, m.id DESC",
+    )
+    suspend fun findActiveByHero(campaignKey: String, heroId: String): List<MemoryEntity>
 
     @Query(
         "SELECT COUNT(*) FROM memories " +

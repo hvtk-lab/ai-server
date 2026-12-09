@@ -1,6 +1,7 @@
 package io.github.hvtklab.heroai.server
 
 import io.github.hvtklab.heroai.server.api.config.heroAiModule
+import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import io.github.hvtklab.heroai.server.service.SessionService
 import io.ktor.server.cio.CIO
@@ -20,7 +21,11 @@ fun main(args: Array<String>) {
         },
     )
 
-    val sessionService = SessionService(database)
+    val sessionService = SessionService(
+        campaignDao = database.campaignDao(),
+        memoryDao = database.memoryDao(),
+        transactionRunner = RoomTransactionRunner(database),
+    )
     embeddedServer(CIO, host = "127.0.0.1", port = port) {
         heroAiModule(sessionService)
     }.start(wait = true)

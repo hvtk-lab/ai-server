@@ -16,10 +16,12 @@ data class MemoryEntity(
     val id: Long = 0,
     @ColumnInfo(name = "campaign_key")
     val campaignKey: String,
-    @ColumnInfo(name = "hero_id")
-    val heroId: String,
     @ColumnInfo(name = "game_day")
     val gameDay: Int,
+    val source: String,
+    val category: String,
+    @ColumnInfo(name = "city_id")
+    val cityId: String? = null,
     val content: String,
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,

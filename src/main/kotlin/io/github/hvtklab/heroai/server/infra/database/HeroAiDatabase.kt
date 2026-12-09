@@ -9,6 +9,7 @@ import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryFtsEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEntity
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
     entities = [
         CampaignEntity::class,
         MemoryEntity::class,
+        MemoryParticipantEntity::class,
         MemoryFtsEntity::class,
     ],
     version = 1,
