@@ -20,17 +20,17 @@ import io.github.hvtklab.heroai.server.domain.social.Relationship
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
-import io.github.hvtklab.heroai.server.infra.database.dao.SocialPairDao
+import io.github.hvtklab.heroai.server.infra.database.dao.RelationshipDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.PendingCommandEntity
-import io.github.hvtklab.heroai.server.infra.database.entity.SocialPairEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.RelationshipEntity
 
 class EventIngestionService(
     private val campaignDao: CampaignDao,
     private val memoryDao: MemoryDao,
-    private val socialPairDao: SocialPairDao,
+    private val relationshipDao: RelationshipDao,
     private val pendingCommandDao: PendingCommandDao,
     private val battleBondProcessor: BattleBondProcessor,
     private val dailySocialProcessor: DailySocialProcessor,
@@ -95,7 +95,7 @@ class EventIngestionService(
         }
 
         for ((pair, delta) in result.pairDeltas) {
-            val existing = socialPairDao.findActivePair(
+            val existing = relationshipDao.findActivePair(
                 campaignKey = campaignKey,
                 heroAId = pair.heroA.value,
                 heroBId = pair.heroB.value,
@@ -109,7 +109,7 @@ class EventIngestionService(
                 ),
                 lastInteractionDay = gameDay,
             )
-            socialPairDao.upsert(updated.toEntity(campaignKey = campaignKey, gameDay = gameDay))
+            relationshipDao.upsert(updated.toEntity(campaignKey = campaignKey, gameDay = gameDay))
         }
 
         return enqueueCommands(campaignKey, gameDay, result.commands)
@@ -127,7 +127,7 @@ class EventIngestionService(
         var queued = 0
 
         if (dailySocialProcessor.shouldRun(gameDay, nextSocialGameDay)) {
-            val relationships = socialPairDao.findActiveByCampaign(campaign.campaignKey)
+            val relationships = relationshipDao.findActiveByCampaign(campaign.campaignKey)
                 .associate { entity ->
                     val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
                     pair to entity.toRelationship(pair)
@@ -138,7 +138,7 @@ class EventIngestionService(
                 playerHeroId = playerHeroId,
             )
             for (outcome in outcomes) {
-                socialPairDao.upsert(
+                relationshipDao.upsert(
                     outcome.updated.toEntity(
                         campaignKey = campaign.campaignKey,
                         gameDay = gameDay,
@@ -160,7 +160,7 @@ class EventIngestionService(
         }
 
         if (currentMonthIndex > nextDecayMonthIndex) {
-            val relationships = socialPairDao.findActiveByCampaign(campaign.campaignKey)
+            val relationships = relationshipDao.findActiveByCampaign(campaign.campaignKey)
                 .map { entity ->
                     val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
                     entity.toRelationship(pair)
@@ -171,7 +171,7 @@ class EventIngestionService(
             )
             val decayCommands = mutableListOf<ServerCommand>()
             for (decay in decays) {
-                socialPairDao.upsert(
+                relationshipDao.upsert(
                     decay.updated.toEntity(
                         campaignKey = campaign.campaignKey,
                         gameDay = gameDay,
@@ -251,7 +251,7 @@ class EventIngestionService(
         return commands.size
     }
 
-    private fun SocialPairEntity.toRelationship(pair: HeroPair): Relationship = Relationship(
+    private fun RelationshipEntity.toRelationship(pair: HeroPair): Relationship = Relationship(
         pair = pair,
         type = relationType,
         metrics = RelationMetrics(
@@ -270,7 +270,7 @@ class EventIngestionService(
     private fun Relationship.toEntity(
         campaignKey: String,
         gameDay: Int,
-    ): SocialPairEntity = SocialPairEntity(
+    ): RelationshipEntity = RelationshipEntity(
         campaignKey = campaignKey,
         heroAId = pair.heroA.value,
         heroBId = pair.heroB.value,

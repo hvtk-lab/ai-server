@@ -6,14 +6,14 @@ import androidx.room3.Index
 import io.github.hvtklab.heroai.contract.common.HeroRelationType
 
 @Entity(
-    tableName = "social_pairs",
+    tableName = "relationships",
     primaryKeys = ["campaign_key", "hero_a_id", "hero_b_id", "game_day"],
     indices = [
         Index(value = ["campaign_key", "is_reverted", "game_day"]),
         Index(value = ["campaign_key", "hero_a_id", "hero_b_id", "is_reverted", "game_day"]),
     ],
 )
-data class SocialPairEntity(
+data class RelationshipEntity(
     @ColumnInfo(name = "campaign_key")
     val campaignKey: String,
     @ColumnInfo(name = "hero_a_id")

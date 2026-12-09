@@ -41,7 +41,7 @@ class EventToCommandFlowTest {
             val sessionService = SessionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 transactionRunner = tx,
             )
@@ -49,7 +49,7 @@ class EventToCommandFlowTest {
             val eventService = EventIngestionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 battleBondProcessor = BattleBondProcessor(
                     random = Random(99),
@@ -107,7 +107,7 @@ class EventToCommandFlowTest {
             assertEquals(6, ftsMatches.size)
 
             // Verify social pair updated with capped battleCompat = 15
-            val pairs = db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value)
+            val pairs = db.relationshipDao().findActiveByCampaign(sync1.campaignKey.value)
             assertEquals(1, pairs.size)
             assertTrue(pairs.single().totalRelationPoints > 0)
             assertEquals(15, pairs.single().battleCompat)
@@ -160,7 +160,7 @@ class EventToCommandFlowTest {
             )
             assertEquals(GameDate(190, 8, 10).gameDay, rewind.rewoundFromDay)
             assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
-            assertEquals(1, db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value).size)
+            assertEquals(1, db.relationshipDao().findActiveByCampaign(sync1.campaignKey.value).size)
             assertEquals(6L, db.memoryDao().countActiveByCampaign(sync1.campaignKey.value))
 
             // DayTick +7 days triggers weekly province social interaction

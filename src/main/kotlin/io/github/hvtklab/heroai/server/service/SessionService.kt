@@ -12,14 +12,14 @@ import io.github.hvtklab.heroai.server.domain.campaign.CampaignKeyHasher
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
-import io.github.hvtklab.heroai.server.infra.database.dao.SocialPairDao
+import io.github.hvtklab.heroai.server.infra.database.dao.RelationshipDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
 import java.util.concurrent.atomic.AtomicReference
 
 class SessionService(
     private val campaignDao: CampaignDao,
     private val memoryDao: MemoryDao,
-    private val socialPairDao: SocialPairDao,
+    private val relationshipDao: RelationshipDao,
     private val pendingCommandDao: PendingCommandDao,
     private val transactionRunner: TransactionRunner,
     private val serverVersion: String = "0.1.0",
@@ -42,7 +42,7 @@ class SessionService(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
                 )
-                socialPairDao.markRevertedAfter(
+                relationshipDao.markRevertedAfter(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
                 )

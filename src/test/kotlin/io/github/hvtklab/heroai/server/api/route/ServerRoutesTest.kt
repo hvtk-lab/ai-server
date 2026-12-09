@@ -51,14 +51,14 @@ class ServerRoutesTest {
             val sessionService = SessionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 transactionRunner = tx,
             )
             val eventIngestionService = EventIngestionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 battleBondProcessor = BattleBondProcessor(random = Random(1)),
                 dailySocialProcessor = DailySocialProcessor(random = Random(1)),

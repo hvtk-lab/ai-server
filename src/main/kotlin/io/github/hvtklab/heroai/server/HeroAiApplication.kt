@@ -30,14 +30,14 @@ fun main(args: Array<String>) {
     val sessionService = SessionService(
         campaignDao = database.campaignDao(),
         memoryDao = database.memoryDao(),
-        socialPairDao = database.socialPairDao(),
+        relationshipDao = database.relationshipDao(),
         pendingCommandDao = database.pendingCommandDao(),
         transactionRunner = transactionRunner,
     )
     val eventIngestionService = EventIngestionService(
         campaignDao = database.campaignDao(),
         memoryDao = database.memoryDao(),
-        socialPairDao = database.socialPairDao(),
+        relationshipDao = database.relationshipDao(),
         pendingCommandDao = database.pendingCommandDao(),
         battleBondProcessor = BattleBondProcessor(),
         dailySocialProcessor = DailySocialProcessor(),

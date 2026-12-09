@@ -26,10 +26,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
-class SocialPairRewindTest {
+class RelationshipRewindTest {
     @Test
     fun rewindRestoresEarlierSnapshotForExistingPairAndHidesPostCutoffPair() = runTest {
-        val tempDir = Files.createTempDirectory("hero-ai-pair-rewind-test").toFile()
+        val tempDir = Files.createTempDirectory("hero-ai-relationship-rewind-test").toFile()
         val db = openHeroAiDatabase(File(tempDir, "memory.db").absolutePath)
 
         try {
@@ -37,7 +37,7 @@ class SocialPairRewindTest {
             val sessionService = SessionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 transactionRunner = tx,
             )
@@ -45,7 +45,7 @@ class SocialPairRewindTest {
             val eventService = EventIngestionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 battleBondProcessor = BattleBondProcessor(
                     random = Random(42),
@@ -100,7 +100,7 @@ class SocialPairRewindTest {
                     ),
                 ),
             )
-            val snapDay10 = db.socialPairDao().findActivePair(
+            val snapDay10 = db.relationshipDao().findActivePair(
                 sync1.campaignKey.value,
                 earlyPair.heroA.value,
                 earlyPair.heroB.value,
@@ -140,7 +140,7 @@ class SocialPairRewindTest {
                 ),
             )
 
-            val snapDay50 = db.socialPairDao().findActivePair(
+            val snapDay50 = db.relationshipDao().findActivePair(
                 sync1.campaignKey.value,
                 earlyPair.heroA.value,
                 earlyPair.heroB.value,
@@ -148,7 +148,7 @@ class SocialPairRewindTest {
             assertNotNull(snapDay50)
             assertTrue(snapDay50.totalRelationPoints > affinityAtDay10)
             assertEquals(BattleBondProcessor.WON_DYNAMIC_COMPAT * 2, snapDay50.battleCompat)
-            assertEquals(2, db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value).size)
+            assertEquals(2, db.relationshipDao().findActiveByCampaign(sync1.campaignKey.value).size)
 
             // Rewind to Day 30 -> Day 50 snapshots reverted; Day 10 snapshot for Liu Bei + Guan Yu MUST remain intact!
             val rewind = sessionService.syncSession(
@@ -160,7 +160,7 @@ class SocialPairRewindTest {
             )
             assertEquals(day50.gameDay, rewind.rewoundFromDay)
 
-            val restoredEarly = db.socialPairDao().findActivePair(
+            val restoredEarly = db.relationshipDao().findActivePair(
                 sync1.campaignKey.value,
                 earlyPair.heroA.value,
                 earlyPair.heroB.value,
@@ -171,14 +171,14 @@ class SocialPairRewindTest {
             assertEquals(battleCompatAtDay10, restoredEarly.battleCompat)
 
             // Brand-new pair from Day 50 disappears after rewind
-            val revertedLate = db.socialPairDao().findActivePair(
+            val revertedLate = db.relationshipDao().findActivePair(
                 sync1.campaignKey.value,
                 latePair.heroA.value,
                 latePair.heroB.value,
             )
             assertNull(revertedLate)
 
-            val activeAfterRewind = db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value)
+            val activeAfterRewind = db.relationshipDao().findActiveByCampaign(sync1.campaignKey.value)
             assertEquals(1, activeAfterRewind.size)
             assertEquals(affinityAtDay10, activeAfterRewind.single().totalRelationPoints)
         } finally {
