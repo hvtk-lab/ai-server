@@ -17,18 +17,18 @@ import kotlin.test.assertTrue
 
 class BattleBondProcessorTest {
     @Test
-    fun returnsEmptyResultWhenNoOtherComradesExist() {
+    fun returnsEmptyResultWhenFewerThanTwoUniqueParticipants() {
         val processor = BattleBondProcessor(random = Random(42))
-        val playerId = HeroId("hero_caocao")
+        val solo = HeroId("hero_caocao")
         val result = processor.process(
-            playerHeroId = playerId,
             event = BattleEndedEvent(
                 date = GameDate(190, 5, 12),
                 cityId = CityId("city_xuchang"),
                 cityName = "Xuchang",
                 won = true,
-                comradeIds = listOf(playerId),
+                participantIds = listOf(solo, solo),
             ),
+            playerHeroId = solo,
         )
 
         assertTrue(result.commands.isEmpty())
@@ -38,7 +38,7 @@ class BattleBondProcessorTest {
     }
 
     @Test
-    fun generatesDeterministicWonBondCommandsAndNotification() {
+    fun generatesAllUnorderedPairsAndPlayerNotificationWhenPlayerParticipates() {
         var seq = 0
         val processor = BattleBondProcessor(
             random = Random(1234),
@@ -49,28 +49,23 @@ class BattleBondProcessorTest {
         val xunYu = HeroId("hero_xunyu")
 
         val result = processor.process(
-            playerHeroId = playerId,
             event = BattleEndedEvent(
                 date = GameDate(190, 5, 12),
                 cityId = CityId("city_guandu"),
                 cityName = "Guandu",
                 won = true,
-                comradeIds = listOf(xiahou, xiahou, playerId, xunYu),
+                participantIds = listOf(playerId, xiahou, xiahou, xunYu),
             ),
+            playerHeroId = playerId,
         )
 
-        assertEquals(3, result.commands.size)
-        val adj1 = result.commands[0] as AdjustRelationMetricsCommand
-        val adj2 = result.commands[1] as AdjustRelationMetricsCommand
-        val note = result.commands[2] as ShowNotificationCommand
+        // C(3,2) = 3 pair adjustments + 1 notification = 4 commands
+        assertEquals(4, result.commands.size)
+        val adjustments = result.commands.filterIsInstance<AdjustRelationMetricsCommand>()
+        assertEquals(3, adjustments.size)
+        assertEquals(3, result.pairDeltas.size)
 
-        assertEquals(xiahou, adj1.heroId)
-        assertEquals(xunYu, adj2.heroId)
-        assertTrue(adj1.favorDelta in 4..8)
-        assertTrue(adj1.respectDelta in 2..5)
-        assertTrue(adj1.gratitudeDelta in 1..4)
-        assertTrue(adj1.approvalDelta in 1..3)
-
+        val note = result.commands.last() as ShowNotificationCommand
         assertEquals("battle.bond.won.title", note.title.templateKey)
         assertEquals("battle.bond.won.body", note.message.templateKey)
         assertEquals(CityParam(CityId("city_guandu"), "Guandu"), note.message.params["city"])
@@ -78,36 +73,45 @@ class BattleBondProcessorTest {
         assertEquals(xiahou, note.subjectHeroId)
 
         assertEquals(listOf(playerId, xiahou, xunYu), result.participantIds)
-        assertEquals(
-            adj1.favorDelta + adj1.respectDelta + adj1.gratitudeDelta + adj1.approvalDelta,
-            result.pairDeltas[SocialPairKey.of(playerId, xiahou)],
-        )
+        for (adj in adjustments) {
+            assertTrue(adj.favorDelta in 4..8)
+            assertTrue(adj.respectDelta in 2..5)
+            assertTrue(adj.gratitudeDelta in 1..4)
+            assertTrue(adj.approvalDelta in 1..3)
+            assertEquals(
+                adj.favorDelta + adj.respectDelta + adj.gratitudeDelta + adj.approvalDelta,
+                result.pairDeltas[SocialPairKey.of(adj.heroA, adj.heroB)],
+            )
+        }
     }
 
     @Test
-    fun generatesLostBondCommandsWithZeroRespectAndApproval() {
+    fun generatesNpcOnlyBattlePairsWithoutNotification() {
         val processor = BattleBondProcessor(random = Random(7))
-        val playerId = HeroId("hero_liubei")
         val zhangFei = HeroId("hero_zhangfei")
+        val guanYu = HeroId("hero_guanyu")
+        val playerId = HeroId("hero_liubei")
 
         val result = processor.process(
-            playerHeroId = playerId,
             event = BattleEndedEvent(
                 date = GameDate(190, 8, 4),
                 cityId = CityId("city_xiapi"),
                 cityName = "Xiapi",
                 won = false,
-                comradeIds = listOf(zhangFei),
+                participantIds = listOf(zhangFei, guanYu),
             ),
+            playerHeroId = playerId,
         )
 
-        val adj = result.commands[0] as AdjustRelationMetricsCommand
-        val note = result.commands[1] as ShowNotificationCommand
+        assertEquals(1, result.commands.size)
+        val adj = result.commands.single() as AdjustRelationMetricsCommand
+        assertEquals(HeroId("hero_guanyu"), adj.heroA)
+        assertEquals(HeroId("hero_zhangfei"), adj.heroB)
         assertTrue(adj.favorDelta in 1..3)
         assertEquals(0, adj.respectDelta)
         assertTrue(adj.gratitudeDelta in 1..2)
         assertEquals(0, adj.approvalDelta)
-        assertEquals("battle.bond.lost.title", note.title.templateKey)
-        assertEquals("battle.bond.lost.body", note.message.templateKey)
+        assertTrue(adj.commandId.value.startsWith("cmd-"))
+        assertEquals(40, adj.commandId.value.length) // "cmd-" + 36-char UUIDv7
     }
 }
