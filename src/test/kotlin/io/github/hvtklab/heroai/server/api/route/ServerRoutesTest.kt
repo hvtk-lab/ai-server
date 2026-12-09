@@ -17,6 +17,8 @@ import io.github.hvtklab.heroai.contract.common.id.ScenarioId
 import io.github.hvtklab.heroai.contract.dashboard.ServerStatusDto
 import io.github.hvtklab.heroai.server.api.config.heroAiModule
 import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
+import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
+import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
 import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import io.github.hvtklab.heroai.server.service.CommandQueueService
@@ -49,16 +51,18 @@ class ServerRoutesTest {
             val sessionService = SessionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 transactionRunner = tx,
             )
             val eventIngestionService = EventIngestionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 battleBondProcessor = BattleBondProcessor(random = Random(1)),
+                dailySocialProcessor = DailySocialProcessor(random = Random(1)),
+                monthlyDecayProcessor = MonthlyDecayProcessor(),
                 transactionRunner = tx,
             )
             val commandQueueService = CommandQueueService(

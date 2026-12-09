@@ -33,7 +33,7 @@ class CampaignIsolationAndRewindTest {
             val service = SessionService(
                 campaignDao = db.campaignDao(),
                 memoryDao = db.memoryDao(),
-                socialPairDao = db.socialPairDao(),
+                relationshipDao = db.relationshipDao(),
                 pendingCommandDao = db.pendingCommandDao(),
                 transactionRunner = RoomTransactionRunner(db),
             )

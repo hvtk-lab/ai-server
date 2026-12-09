@@ -12,35 +12,43 @@ import io.github.hvtklab.heroai.server.domain.campaign.CampaignKeyHasher
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
-import io.github.hvtklab.heroai.server.infra.database.dao.SocialPairDao
+import io.github.hvtklab.heroai.server.infra.database.dao.RelationshipDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
 import java.util.concurrent.atomic.AtomicReference
 
 class SessionService(
     private val campaignDao: CampaignDao,
     private val memoryDao: MemoryDao,
-    private val socialPairDao: SocialPairDao,
+    private val relationshipDao: RelationshipDao,
     private val pendingCommandDao: PendingCommandDao,
     private val transactionRunner: TransactionRunner,
     private val serverVersion: String = "0.1.0",
 ) {
     private val activeCampaignKey = AtomicReference<CampaignKey?>(null)
 
+    /**
+     * Registers or updates campaign timeline cursor, soft-reverting future state on save-load rewind.
+     *
+     * Complexity: Time `O(log M + log R + log Q + K_rev)` on rewind (indexed SQLite range updates across
+     * `K_rev` future rows); `O(log C)` when advancing forward (`C` = campaigns).
+     */
     suspend fun syncSession(request: SessionSyncRequest): SessionSyncResponse {
         val key = CampaignKeyHasher.hash(request.campaign)
         val incomingDay = request.currentDate.gameDay
+        val incomingMonthIndex = request.currentDate.inWholeMonths
         var rewoundFromDay: Int? = null
 
         transactionRunner.inTransaction {
             val existing = campaignDao.findByKey(key.value)
 
-            if (existing != null && incomingDay < existing.lastSeenGameDay) {
+            val isRewind = existing != null && incomingDay < existing.lastSeenGameDay
+            if (isRewind) {
                 rewoundFromDay = existing.lastSeenGameDay
                 memoryDao.markRevertedAfter(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
                 )
-                socialPairDao.markRevertedAfter(
+                relationshipDao.markRevertedAfter(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
                 )
@@ -48,6 +56,17 @@ class SessionService(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
                 )
+            }
+
+            val nextSocialGameDay = when {
+                existing == null -> incomingDay
+                isRewind -> minOf(existing.lastSocialGameDay, incomingDay)
+                else -> existing.lastSocialGameDay
+            }
+            val nextDecayMonthIndex = when {
+                existing == null -> incomingMonthIndex
+                isRewind -> minOf(existing.lastDecayMonthIndex, incomingMonthIndex)
+                else -> existing.lastDecayMonthIndex
             }
 
             campaignDao.upsert(
@@ -62,6 +81,8 @@ class SessionService(
                     lastSeenMonth = request.currentDate.month,
                     lastSeenDay = request.currentDate.day,
                     lastSeenGameDay = incomingDay,
+                    lastSocialGameDay = nextSocialGameDay,
+                    lastDecayMonthIndex = nextDecayMonthIndex,
                 ),
             )
         }

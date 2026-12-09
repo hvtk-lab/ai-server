@@ -2,6 +2,8 @@ package io.github.hvtklab.heroai.server
 
 import io.github.hvtklab.heroai.server.api.config.heroAiModule
 import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
+import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
+import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
 import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import io.github.hvtklab.heroai.server.service.CommandQueueService
@@ -28,16 +30,18 @@ fun main(args: Array<String>) {
     val sessionService = SessionService(
         campaignDao = database.campaignDao(),
         memoryDao = database.memoryDao(),
-        socialPairDao = database.socialPairDao(),
+        relationshipDao = database.relationshipDao(),
         pendingCommandDao = database.pendingCommandDao(),
         transactionRunner = transactionRunner,
     )
     val eventIngestionService = EventIngestionService(
         campaignDao = database.campaignDao(),
         memoryDao = database.memoryDao(),
-        socialPairDao = database.socialPairDao(),
+        relationshipDao = database.relationshipDao(),
         pendingCommandDao = database.pendingCommandDao(),
         battleBondProcessor = BattleBondProcessor(),
+        dailySocialProcessor = DailySocialProcessor(),
+        monthlyDecayProcessor = MonthlyDecayProcessor(),
         transactionRunner = transactionRunner,
     )
     val commandQueueService = CommandQueueService(

@@ -7,13 +7,13 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
-import io.github.hvtklab.heroai.server.infra.database.dao.SocialPairDao
+import io.github.hvtklab.heroai.server.infra.database.dao.RelationshipDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryFtsEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.PendingCommandEntity
-import io.github.hvtklab.heroai.server.infra.database.entity.SocialPairEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.RelationshipEntity
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 
@@ -23,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
         MemoryEntity::class,
         MemoryParticipantEntity::class,
         MemoryFtsEntity::class,
-        SocialPairEntity::class,
+        RelationshipEntity::class,
         PendingCommandEntity::class,
     ],
     version = 1,
@@ -32,7 +32,7 @@ import kotlinx.coroutines.Dispatchers
 abstract class HeroAiDatabase : RoomDatabase() {
     abstract fun campaignDao(): CampaignDao
     abstract fun memoryDao(): MemoryDao
-    abstract fun socialPairDao(): SocialPairDao
+    abstract fun relationshipDao(): RelationshipDao
     abstract fun pendingCommandDao(): PendingCommandDao
 }
 

@@ -21,6 +21,11 @@ object CompatibilityCalculator {
         "appreciate",
     )
 
+    /**
+     * Evaluates static compatibility between two heroes based on officer profile, traits, and faction.
+     *
+     * Complexity: Time `O(T_a + T_b)`, Space `O(T_a + T_b)` where `T_a, T_b` are the trait counts of each hero.
+     */
     fun evaluate(
         heroA: HeroSnapshot,
         heroB: HeroSnapshot,
@@ -91,6 +96,9 @@ object CompatibilityCalculator {
         }
     }
 
+    /**
+     * Complexity: Time `O(T_a + T_b)`, Space `O(T_a + T_b)` for hash-set trait normalization and lookup.
+     */
     private fun evaluateTraits(
         heroA: HeroSnapshot,
         heroB: HeroSnapshot,

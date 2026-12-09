@@ -6,6 +6,7 @@ import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
 import io.github.hvtklab.heroai.contract.bridge.command.ShowNotificationCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
 import io.github.hvtklab.heroai.contract.common.HeroPair
+import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.i18n.CityParam
 import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.common.i18n.TextParam
@@ -20,6 +21,11 @@ class BattleBondProcessor(
     private val random: Random = Random.Default,
     private val nextCommandId: () -> CommandId = { CommandId("cmd-${Uuid.generateV7()}") },
 ) {
+    /**
+     * Computes battle bond metric deltas and dynamic compatibility for all C(U, 2) unordered participant pairs.
+     *
+     * Complexity: Time `O(P + U^2)`, Space `O(U^2)` where `P = event.participantIds.size` and `U <= P` is unique count.
+     */
     fun process(
         event: BattleEndedEvent,
         playerHeroId: HeroId? = null,
@@ -30,7 +36,7 @@ class BattleBondProcessor(
         }
 
         val commands = mutableListOf<ServerCommand>()
-        val pairDeltas = linkedMapOf<HeroPair, Int>()
+        val pairDeltas = mutableMapOf<HeroPair, RelationMetrics>()
 
         for (i in 0 until participants.lastIndex) {
             for (j in i + 1 until participants.size) {
@@ -52,16 +58,21 @@ class BattleBondProcessor(
                     approvalDelta = 0
                 }
 
-                commands += AdjustRelationMetricsCommand(
-                    commandId = nextCommandId(),
-                    pair = pair,
-                    favorDelta = favorDelta,
-                    respectDelta = respectDelta,
-                    gratitudeDelta = gratitudeDelta,
-                    approvalDelta = approvalDelta,
+                val delta = RelationMetrics(
+                    favor = favorDelta,
+                    respect = respectDelta,
+                    gratitude = gratitudeDelta,
+                    approval = approvalDelta,
                 )
+                if (playerHeroId != null && (pair.heroA == playerHeroId || pair.heroB == playerHeroId)) {
+                    commands += AdjustRelationMetricsCommand(
+                        commandId = nextCommandId(),
+                        pair = pair,
+                        delta = delta,
+                    )
+                }
 
-                pairDeltas[pair] = favorDelta + respectDelta + gratitudeDelta + approvalDelta
+                pairDeltas[pair] = delta
             }
         }
 
