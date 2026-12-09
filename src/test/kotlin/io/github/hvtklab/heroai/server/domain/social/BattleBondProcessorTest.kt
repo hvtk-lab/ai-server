@@ -5,6 +5,7 @@ import io.github.hvtklab.heroai.contract.bridge.command.NotificationImportance
 import io.github.hvtklab.heroai.contract.bridge.command.ShowNotificationCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
 import io.github.hvtklab.heroai.contract.common.GameDate
+import io.github.hvtklab.heroai.contract.common.HeroPair
 import io.github.hvtklab.heroai.contract.common.i18n.CityParam
 import io.github.hvtklab.heroai.contract.common.id.CityId
 import io.github.hvtklab.heroai.contract.common.id.CommandId
@@ -33,12 +34,13 @@ class BattleBondProcessorTest {
 
         assertTrue(result.commands.isEmpty())
         assertTrue(result.pairDeltas.isEmpty())
+        assertEquals(0, result.dynamicCompatDelta)
         assertNull(result.memoryContent)
         assertTrue(result.participantIds.isEmpty())
     }
 
     @Test
-    fun generatesAllUnorderedPairsAndPlayerNotificationWhenPlayerParticipates() {
+    fun generatesAllUnorderedPairsWonDynamicCompatAndPlayerNotification() {
         var seq = 0
         val processor = BattleBondProcessor(
             random = Random(1234),
@@ -61,6 +63,7 @@ class BattleBondProcessorTest {
 
         // C(3,2) = 3 pair adjustments + 1 notification = 4 commands
         assertEquals(4, result.commands.size)
+        assertEquals(BattleBondProcessor.WON_DYNAMIC_COMPAT, result.dynamicCompatDelta)
         val adjustments = result.commands.filterIsInstance<AdjustRelationMetricsCommand>()
         assertEquals(3, adjustments.size)
         assertEquals(3, result.pairDeltas.size)
@@ -80,13 +83,13 @@ class BattleBondProcessorTest {
             assertTrue(adj.approvalDelta in 1..3)
             assertEquals(
                 adj.favorDelta + adj.respectDelta + adj.gratitudeDelta + adj.approvalDelta,
-                result.pairDeltas[SocialPairKey.of(adj.heroA, adj.heroB)],
+                result.pairDeltas[adj.pair],
             )
         }
     }
 
     @Test
-    fun generatesNpcOnlyBattlePairsWithoutNotification() {
+    fun generatesNpcOnlyLostBattlePairsWithoutNotification() {
         val processor = BattleBondProcessor(random = Random(7))
         val zhangFei = HeroId("hero_zhangfei")
         val guanYu = HeroId("hero_guanyu")
@@ -104,14 +107,14 @@ class BattleBondProcessorTest {
         )
 
         assertEquals(1, result.commands.size)
+        assertEquals(BattleBondProcessor.LOST_DYNAMIC_COMPAT, result.dynamicCompatDelta)
         val adj = result.commands.single() as AdjustRelationMetricsCommand
-        assertEquals(HeroId("hero_guanyu"), adj.heroA)
-        assertEquals(HeroId("hero_zhangfei"), adj.heroB)
+        assertEquals(HeroPair.of(guanYu, zhangFei), adj.pair)
         assertTrue(adj.favorDelta in 1..3)
         assertEquals(0, adj.respectDelta)
         assertTrue(adj.gratitudeDelta in 1..2)
         assertEquals(0, adj.approvalDelta)
         assertTrue(adj.commandId.value.startsWith("cmd-"))
-        assertEquals(40, adj.commandId.value.length) // "cmd-" + 36-char UUIDv7
+        assertEquals(40, adj.commandId.value.length)
     }
 }

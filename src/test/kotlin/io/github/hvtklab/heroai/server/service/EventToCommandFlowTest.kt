@@ -1,10 +1,10 @@
 package io.github.hvtklab.heroai.server.service
 
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
-import io.github.hvtklab.heroai.contract.bridge.command.CommandAckRequest
+import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommandAckRequest
 import io.github.hvtklab.heroai.contract.bridge.command.ShowNotificationCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
-import io.github.hvtklab.heroai.contract.bridge.event.EventBatchRequest
+import io.github.hvtklab.heroai.contract.bridge.event.BridgeEventBatchRequest
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
 import io.github.hvtklab.heroai.contract.common.CampaignRef
 import io.github.hvtklab.heroai.contract.common.GameDate
@@ -27,7 +27,7 @@ import kotlinx.coroutines.test.runTest
 
 class EventToCommandFlowTest {
     @Test
-    fun ingestsBattleStoresMemoryUpdatesPairPollsAcksAndSoftRewindsFutureCommands() = runTest {
+    fun ingestsBattleUpdatesDynamicCompatWithCapPollsAcksAndSoftRewinds() = runTest {
         val tempDir = Files.createTempDirectory("hero-ai-flow-test").toFile()
         val db = openHeroAiDatabase(File(tempDir, "memory.db").absolutePath)
 
@@ -71,44 +71,48 @@ class EventToCommandFlowTest {
                 ),
             )
 
-            val ingest1 = eventService.ingest(
-                EventBatchRequest(
-                    campaignKey = sync1.campaignKey,
-                    events = listOf(
-                        BattleEndedEvent(
-                            date = GameDate(190, 5, 1),
-                            cityId = CityId("city_guandu"),
-                            cityName = "Guandu",
-                            won = true,
-                            participantIds = listOf(HeroId("hero_caocao"), HeroId("hero_xiahou")),
+            // 6 consecutive wins with the same pair -> dynamicCompat capped at +15 (6 * 3 = 18 -> 15)
+            repeat(6) { idx ->
+                val result = eventService.ingest(
+                    BridgeEventBatchRequest(
+                        campaignKey = sync1.campaignKey,
+                        events = listOf(
+                            BattleEndedEvent(
+                                date = GameDate(190, 5, idx + 1),
+                                cityId = CityId("city_guandu"),
+                                cityName = "Guandu",
+                                won = true,
+                                participantIds = listOf(HeroId("hero_caocao"), HeroId("hero_xiahou")),
+                            ),
                         ),
                     ),
-                ),
-            )
-            assertEquals(EventIngestionResult.Accepted(processedEvents = 1, queuedCommands = 2), ingest1)
+                )
+                assertEquals(EventIngestionResult.Accepted(processedEvents = 1, queuedCommands = 2), result)
+            }
 
             // Verify memory & FTS5
             val ftsMatches = db.memoryDao().searchActiveFts(sync1.campaignKey.value, "Guandu")
-            assertEquals(1, ftsMatches.size)
+            assertEquals(6, ftsMatches.size)
 
-            // Verify social pair updated
+            // Verify social pair updated with capped dynamicCompat = 15
             val pairs = db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value)
             assertEquals(1, pairs.size)
             assertTrue(pairs.single().affinityScore > 0)
+            assertEquals(15, pairs.single().dynamicCompat)
 
-            // Poll returns 2 commands; ack removes them; second poll is empty
+            // Poll returns 12 commands; ack removes them; second poll is empty
             val batch1 = commandQueueService.poll(sync1.campaignKey)
-            assertEquals(2, batch1.commands.size)
+            assertEquals(12, batch1.commands.size)
             assertIs<AdjustRelationMetricsCommand>(batch1.commands[0])
             assertIs<ShowNotificationCommand>(batch1.commands[1])
 
             val acked = commandQueueService.ack(
-                CommandAckRequest(
+                BridgeCommandAckRequest(
                     campaignKey = sync1.campaignKey,
                     commandIds = batch1.commands.map { it.commandId },
                 ),
             )
-            assertEquals(2, acked)
+            assertEquals(12, acked)
             assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
 
             // Advance to future date and ingest another battle without acking yet
@@ -120,7 +124,7 @@ class EventToCommandFlowTest {
                 ),
             )
             eventService.ingest(
-                EventBatchRequest(
+                BridgeEventBatchRequest(
                     campaignKey = sync1.campaignKey,
                     events = listOf(
                         BattleEndedEvent(
@@ -145,7 +149,7 @@ class EventToCommandFlowTest {
             assertEquals(GameDate(190, 8, 10).gameDay, rewind.rewoundFromDay)
             assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
             assertEquals(1, db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value).size)
-            assertEquals(1L, db.memoryDao().countActiveByCampaign(sync1.campaignKey.value))
+            assertEquals(6L, db.memoryDao().countActiveByCampaign(sync1.campaignKey.value))
         } finally {
             db.close()
             tempDir.deleteRecursively()

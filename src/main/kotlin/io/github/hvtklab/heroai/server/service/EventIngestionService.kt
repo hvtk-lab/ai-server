@@ -1,10 +1,12 @@
 package io.github.hvtklab.heroai.server.service
 
 import io.github.hvtklab.heroai.contract.ContractJson
-import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommand
+import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommandAckRequest
+import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
+import io.github.hvtklab.heroai.contract.bridge.command.ServerCommandBatchResponse
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
+import io.github.hvtklab.heroai.contract.bridge.event.BridgeEventBatchRequest
 import io.github.hvtklab.heroai.contract.bridge.event.DayTickEvent
-import io.github.hvtklab.heroai.contract.bridge.event.EventBatchRequest
 import io.github.hvtklab.heroai.contract.bridge.event.PlayerDecisionEvent
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
@@ -28,7 +30,7 @@ class EventIngestionService(
     private val battleBondProcessor: BattleBondProcessor,
     private val transactionRunner: TransactionRunner,
 ) {
-    suspend fun ingest(request: EventBatchRequest): EventIngestionResult =
+    suspend fun ingest(request: BridgeEventBatchRequest): EventIngestionResult =
         transactionRunner.inTransaction {
             val campaign = campaignDao.findByKey(request.campaignKey.value)
                 ?: return@inTransaction EventIngestionResult.UnknownCampaign
@@ -73,18 +75,20 @@ class EventIngestionService(
                             memoryDao.insertParticipants(participants)
                         }
 
-                        for ((pairKey, delta) in result.pairDeltas) {
+                        for ((pair, delta) in result.pairDeltas) {
                             val existing = socialPairDao.findActivePair(
                                 campaignKey = request.campaignKey.value,
-                                heroAId = pairKey.heroA.value,
-                                heroBId = pairKey.heroB.value,
+                                heroAId = pair.heroA.value,
+                                heroBId = pair.heroB.value,
                             )
                             socialPairDao.upsert(
                                 SocialPairEntity(
                                     campaignKey = request.campaignKey.value,
-                                    heroAId = pairKey.heroA.value,
-                                    heroBId = pairKey.heroB.value,
+                                    heroAId = pair.heroA.value,
+                                    heroBId = pair.heroB.value,
                                     affinityScore = (existing?.affinityScore ?: 0) + delta,
+                                    dynamicCompat = ((existing?.dynamicCompat ?: 0) + result.dynamicCompatDelta)
+                                        .coerceAtMost(MAX_DYNAMIC_COMPAT),
                                     lastInteractionDay = gameDay,
                                     isReverted = false,
                                 ),
@@ -98,7 +102,7 @@ class EventIngestionService(
                                         commandId = command.commandId.value,
                                         campaignKey = request.campaignKey.value,
                                         gameDay = gameDay,
-                                        payloadJson = ContractJson.encodeToString<BridgeCommand>(command),
+                                        payloadJson = ContractJson.encodeToString<ServerCommand>(command),
                                     )
                                 },
                             )
@@ -117,4 +121,8 @@ class EventIngestionService(
                 queuedCommands = queuedInBatch,
             )
         }
+
+    companion object {
+        private const val MAX_DYNAMIC_COMPAT = 15
+    }
 }

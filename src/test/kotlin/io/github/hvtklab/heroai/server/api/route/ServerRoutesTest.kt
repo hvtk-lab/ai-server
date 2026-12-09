@@ -1,11 +1,11 @@
 package io.github.hvtklab.heroai.server.api.route
 
 import io.github.hvtklab.heroai.contract.ContractJson
-import io.github.hvtklab.heroai.contract.bridge.command.CommandAckRequest
-import io.github.hvtklab.heroai.contract.bridge.command.CommandBatchResponse
+import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommandAckRequest
+import io.github.hvtklab.heroai.contract.bridge.command.ServerCommandBatchResponse
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
-import io.github.hvtklab.heroai.contract.bridge.event.EventBatchAckResponse
-import io.github.hvtklab.heroai.contract.bridge.event.EventBatchRequest
+import io.github.hvtklab.heroai.contract.bridge.event.BridgeEventBatchRequest
+import io.github.hvtklab.heroai.contract.bridge.event.ServerEventAckResponse
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncResponse
 import io.github.hvtklab.heroai.contract.common.CampaignRef
@@ -94,7 +94,7 @@ class ServerRoutesTest {
             assertEquals("Cao Cao", statusDto.activeCampaign?.playerName)
             assertEquals(GameDate(190, 3, 15), statusDto.lastGameDate)
 
-            val eventBatch = EventBatchRequest(
+            val eventBatch = BridgeEventBatchRequest(
                 campaignKey = syncDto.campaignKey,
                 events = listOf(
                     BattleEndedEvent(
@@ -111,17 +111,17 @@ class ServerRoutesTest {
                 setBody(ContractJson.encodeToString(eventBatch))
             }
             assertEquals(HttpStatusCode.Accepted, eventResponse.status)
-            val ackDto = ContractJson.decodeFromString<EventBatchAckResponse>(eventResponse.bodyAsText())
+            val ackDto = ContractJson.decodeFromString<ServerEventAckResponse>(eventResponse.bodyAsText())
             assertTrue(ackDto.accepted)
             assertEquals(1, ackDto.processedEvents)
             assertEquals(2, ackDto.queuedCommands)
 
             val cmdResponse = client.get("/api/v1/commands?campaignKey=${syncDto.campaignKey.value}")
             assertEquals(HttpStatusCode.OK, cmdResponse.status)
-            val cmdBatch = ContractJson.decodeFromString<CommandBatchResponse>(cmdResponse.bodyAsText())
+            val cmdBatch = ContractJson.decodeFromString<ServerCommandBatchResponse>(cmdResponse.bodyAsText())
             assertEquals(2, cmdBatch.commands.size)
 
-            val ackRequest = CommandAckRequest(
+            val ackRequest = BridgeCommandAckRequest(
                 campaignKey = syncDto.campaignKey,
                 commandIds = cmdBatch.commands.map { it.commandId },
             )
@@ -132,7 +132,7 @@ class ServerRoutesTest {
             assertEquals(HttpStatusCode.OK, ackResponse.status)
 
             val afterAckResponse = client.get("/api/v1/commands?campaignKey=${syncDto.campaignKey.value}")
-            val afterAckBatch = ContractJson.decodeFromString<CommandBatchResponse>(afterAckResponse.bodyAsText())
+            val afterAckBatch = ContractJson.decodeFromString<ServerCommandBatchResponse>(afterAckResponse.bodyAsText())
             assertTrue(afterAckBatch.commands.isEmpty())
         } finally {
             db.close()

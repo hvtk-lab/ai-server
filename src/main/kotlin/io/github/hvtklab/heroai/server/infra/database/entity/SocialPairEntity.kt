@@ -20,6 +20,8 @@ data class SocialPairEntity(
     val heroBId: String,
     @ColumnInfo(name = "affinity_score")
     val affinityScore: Int = 0,
+    @ColumnInfo(name = "dynamic_compat")
+    val dynamicCompat: Int = 0,
     @ColumnInfo(name = "last_interaction_day")
     val lastInteractionDay: Int = 0,
     @ColumnInfo(name = "is_reverted")

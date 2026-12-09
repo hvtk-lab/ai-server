@@ -1,10 +1,11 @@
 package io.github.hvtklab.heroai.server.domain.social
 
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
-import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommand
 import io.github.hvtklab.heroai.contract.bridge.command.NotificationImportance
+import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
 import io.github.hvtklab.heroai.contract.bridge.command.ShowNotificationCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
+import io.github.hvtklab.heroai.contract.common.HeroPair
 import io.github.hvtklab.heroai.contract.common.i18n.CityParam
 import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.common.i18n.TextParam
@@ -28,12 +29,12 @@ class BattleBondProcessor(
             return BattleBondResult()
         }
 
-        val commands = mutableListOf<BridgeCommand>()
-        val pairDeltas = linkedMapOf<SocialPairKey, Int>()
+        val commands = mutableListOf<ServerCommand>()
+        val pairDeltas = linkedMapOf<HeroPair, Int>()
 
         for (i in 0 until participants.lastIndex) {
             for (j in i + 1 until participants.size) {
-                val pair = SocialPairKey.of(participants[i], participants[j])
+                val pair = HeroPair.of(participants[i], participants[j])
                 val favorDelta: Int
                 val respectDelta: Int
                 val gratitudeDelta: Int
@@ -53,8 +54,7 @@ class BattleBondProcessor(
 
                 commands += AdjustRelationMetricsCommand(
                     commandId = nextCommandId(),
-                    heroA = pair.heroA,
-                    heroB = pair.heroB,
+                    pair = pair,
                     favorDelta = favorDelta,
                     respectDelta = respectDelta,
                     gratitudeDelta = gratitudeDelta,
@@ -101,8 +101,14 @@ class BattleBondProcessor(
         return BattleBondResult(
             commands = commands,
             pairDeltas = pairDeltas,
+            dynamicCompatDelta = if (event.won) WON_DYNAMIC_COMPAT else LOST_DYNAMIC_COMPAT,
             memoryContent = memoryContent,
             participantIds = participants,
         )
+    }
+
+    companion object {
+        const val WON_DYNAMIC_COMPAT = 3
+        const val LOST_DYNAMIC_COMPAT = 1
     }
 }
