@@ -34,12 +34,15 @@ class EventIngestionService(
                 ?: return@inTransaction EventIngestionResult.UnknownCampaign
 
             val playerHeroId = HeroId(campaign.playerId)
-            var totalQueued = 0
+            var queuedInBatch = 0
 
             for (event in request.events) {
                 when (event) {
                     is BattleEndedEvent -> {
-                        val result = battleBondProcessor.process(playerHeroId, event)
+                        val result = battleBondProcessor.process(
+                            event = event,
+                            playerHeroId = playerHeroId,
+                        )
                         val gameDay = event.date.gameDay
 
                         val content = result.memoryContent
@@ -54,20 +57,20 @@ class EventIngestionService(
                                     content = content,
                                 ),
                             )
-                            val participants = result.participantIds.map { heroId ->
+                            val hasPlayer = playerHeroId in result.participantIds
+                            val participants = result.participantIds.mapIndexed { index, heroId ->
+                                val isPrimary = if (hasPlayer) heroId == playerHeroId else index == 0
                                 MemoryParticipantEntity(
                                     memoryId = memoryId,
                                     heroId = heroId.value,
-                                    role = if (heroId == playerHeroId) {
+                                    role = if (isPrimary) {
                                         ParticipantRole.PRIMARY
                                     } else {
                                         ParticipantRole.PARTICIPANT
                                     },
                                 )
                             }
-                            if (participants.isNotEmpty()) {
-                                memoryDao.insertParticipants(participants)
-                            }
+                            memoryDao.insertParticipants(participants)
                         }
 
                         for ((pairKey, delta) in result.pairDeltas) {
@@ -95,14 +98,11 @@ class EventIngestionService(
                                         commandId = command.commandId.value,
                                         campaignKey = request.campaignKey.value,
                                         gameDay = gameDay,
-                                        payloadJson = ContractJson.encodeToString(
-                                            BridgeCommand.serializer(),
-                                            command,
-                                        ),
+                                        payloadJson = ContractJson.encodeToString<BridgeCommand>(command),
                                     )
                                 },
                             )
-                            totalQueued += result.commands.size
+                            queuedInBatch += result.commands.size
                         }
                     }
 
@@ -114,7 +114,7 @@ class EventIngestionService(
 
             EventIngestionResult.Accepted(
                 processedEvents = request.events.size,
-                queuedCommands = totalQueued,
+                queuedCommands = queuedInBatch,
             )
         }
 }

@@ -8,7 +8,7 @@ import androidx.room3.PrimaryKey
 @Entity(
     tableName = "pending_commands",
     indices = [
-        Index(value = ["campaign_key", "delivered", "is_reverted", "id"]),
+        Index(value = ["campaign_key", "acked", "is_reverted", "id"]),
     ],
 )
 data class PendingCommandEntity(
@@ -22,7 +22,7 @@ data class PendingCommandEntity(
     val gameDay: Int,
     @ColumnInfo(name = "payload_json")
     val payloadJson: String,
-    val delivered: Boolean = false,
+    val acked: Boolean = false,
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,
 )

@@ -12,13 +12,16 @@ interface PendingCommandDao {
 
     @Query(
         "SELECT * FROM pending_commands " +
-            "WHERE campaign_key = :campaignKey AND delivered = 0 AND is_reverted = 0 " +
+            "WHERE campaign_key = :campaignKey AND acked = 0 AND is_reverted = 0 " +
             "ORDER BY id ASC",
     )
-    suspend fun findUndelivered(campaignKey: String): List<PendingCommandEntity>
+    suspend fun findUnacked(campaignKey: String): List<PendingCommandEntity>
 
-    @Query("UPDATE pending_commands SET delivered = 1 WHERE id IN (:ids)")
-    suspend fun markDelivered(ids: List<Long>)
+    @Query(
+        "UPDATE pending_commands SET acked = 1 " +
+            "WHERE campaign_key = :campaignKey AND command_id IN (:commandIds) AND acked = 0",
+    )
+    suspend fun markAcked(campaignKey: String, commandIds: List<String>): Int
 
     @Query(
         "UPDATE pending_commands SET is_reverted = 1 " +

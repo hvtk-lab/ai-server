@@ -1,8 +1,10 @@
 package io.github.hvtklab.heroai.server.api.route
 
 import io.github.hvtklab.heroai.contract.ContractJson
+import io.github.hvtklab.heroai.contract.bridge.command.CommandAckRequest
 import io.github.hvtklab.heroai.contract.bridge.command.CommandBatchResponse
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
+import io.github.hvtklab.heroai.contract.bridge.event.EventBatchAckResponse
 import io.github.hvtklab.heroai.contract.bridge.event.EventBatchRequest
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncResponse
@@ -100,7 +102,7 @@ class ServerRoutesTest {
                         cityId = CityId("city_luoyang"),
                         cityName = "Luoyang",
                         won = true,
-                        comradeIds = listOf(HeroId("hero_xiahou")),
+                        participantIds = listOf(HeroId("hero_caocao"), HeroId("hero_xiahou")),
                     ),
                 ),
             )
@@ -109,7 +111,7 @@ class ServerRoutesTest {
                 setBody(ContractJson.encodeToString(eventBatch))
             }
             assertEquals(HttpStatusCode.Accepted, eventResponse.status)
-            val ackDto = ContractJson.decodeFromString<EventBatchAckDto>(eventResponse.bodyAsText())
+            val ackDto = ContractJson.decodeFromString<EventBatchAckResponse>(eventResponse.bodyAsText())
             assertTrue(ackDto.accepted)
             assertEquals(1, ackDto.processedEvents)
             assertEquals(2, ackDto.queuedCommands)
@@ -118,6 +120,20 @@ class ServerRoutesTest {
             assertEquals(HttpStatusCode.OK, cmdResponse.status)
             val cmdBatch = ContractJson.decodeFromString<CommandBatchResponse>(cmdResponse.bodyAsText())
             assertEquals(2, cmdBatch.commands.size)
+
+            val ackRequest = CommandAckRequest(
+                campaignKey = syncDto.campaignKey,
+                commandIds = cmdBatch.commands.map { it.commandId },
+            )
+            val ackResponse = client.post("/api/v1/commands/ack") {
+                contentType(ContentType.Application.Json)
+                setBody(ContractJson.encodeToString(ackRequest))
+            }
+            assertEquals(HttpStatusCode.OK, ackResponse.status)
+
+            val afterAckResponse = client.get("/api/v1/commands?campaignKey=${syncDto.campaignKey.value}")
+            val afterAckBatch = ContractJson.decodeFromString<CommandBatchResponse>(afterAckResponse.bodyAsText())
+            assertTrue(afterAckBatch.commands.isEmpty())
         } finally {
             db.close()
             tempDir.deleteRecursively()

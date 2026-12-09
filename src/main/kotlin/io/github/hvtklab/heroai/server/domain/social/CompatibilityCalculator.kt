@@ -29,11 +29,12 @@ object CompatibilityCalculator {
         evaluateOfficerCompatibility(profileA, profileB, weights, reasons)
         evaluateTraits(heroA, heroB, profileA.tier, profileB.tier, weights, reasons)
 
-        if (heroA.factionId != null && heroA.factionId == heroB.factionId) {
+        val factionA = heroA.factionId
+        if (factionA != null && factionA == heroB.factionId) {
             reasons += CompatibilityReason(
                 code = CompatibilityReasonCode.SAME_FACTION,
                 delta = weights.sameFactionBonus,
-                detail = heroA.factionId.value,
+                detail = factionA.value,
             )
         }
 

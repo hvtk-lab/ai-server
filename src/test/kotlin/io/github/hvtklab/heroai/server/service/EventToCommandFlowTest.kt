@@ -1,6 +1,7 @@
 package io.github.hvtklab.heroai.server.service
 
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
+import io.github.hvtklab.heroai.contract.bridge.command.CommandAckRequest
 import io.github.hvtklab.heroai.contract.bridge.command.ShowNotificationCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
 import io.github.hvtklab.heroai.contract.bridge.event.EventBatchRequest
@@ -26,7 +27,7 @@ import kotlinx.coroutines.test.runTest
 
 class EventToCommandFlowTest {
     @Test
-    fun ingestsBattleStoresMemoryUpdatesPairDrainsOnceAndSoftRewindsFutureCommands() = runTest {
+    fun ingestsBattleStoresMemoryUpdatesPairPollsAcksAndSoftRewindsFutureCommands() = runTest {
         val tempDir = Files.createTempDirectory("hero-ai-flow-test").toFile()
         val db = openHeroAiDatabase(File(tempDir, "memory.db").absolutePath)
 
@@ -79,7 +80,7 @@ class EventToCommandFlowTest {
                             cityId = CityId("city_guandu"),
                             cityName = "Guandu",
                             won = true,
-                            comradeIds = listOf(HeroId("hero_xiahou")),
+                            participantIds = listOf(HeroId("hero_caocao"), HeroId("hero_xiahou")),
                         ),
                     ),
                 ),
@@ -95,16 +96,22 @@ class EventToCommandFlowTest {
             assertEquals(1, pairs.size)
             assertTrue(pairs.single().affinityScore > 0)
 
-            // Drain once -> 2 commands; drain again -> empty
-            val batch1 = commandQueueService.drain(sync1.campaignKey)
+            // Poll returns 2 commands; ack removes them; second poll is empty
+            val batch1 = commandQueueService.poll(sync1.campaignKey)
             assertEquals(2, batch1.commands.size)
             assertIs<AdjustRelationMetricsCommand>(batch1.commands[0])
             assertIs<ShowNotificationCommand>(batch1.commands[1])
 
-            val batch2 = commandQueueService.drain(sync1.campaignKey)
-            assertTrue(batch2.commands.isEmpty())
+            val acked = commandQueueService.ack(
+                CommandAckRequest(
+                    campaignKey = sync1.campaignKey,
+                    commandIds = batch1.commands.map { it.commandId },
+                ),
+            )
+            assertEquals(2, acked)
+            assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
 
-            // Advance to future date and ingest another battle without draining yet
+            // Advance to future date and ingest another battle without acking yet
             sessionService.syncSession(
                 SessionSyncRequest(
                     campaign = campaignRef,
@@ -121,7 +128,7 @@ class EventToCommandFlowTest {
                             cityId = CityId("city_chibi"),
                             cityName = "Chibi",
                             won = false,
-                            comradeIds = listOf(HeroId("hero_xunyu")),
+                            participantIds = listOf(HeroId("hero_caocao"), HeroId("hero_xunyu")),
                         ),
                     ),
                 ),
@@ -136,7 +143,7 @@ class EventToCommandFlowTest {
                 ),
             )
             assertEquals(GameDate(190, 8, 10).gameDay, rewind.rewoundFromDay)
-            assertTrue(commandQueueService.drain(sync1.campaignKey).commands.isEmpty())
+            assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
             assertEquals(1, db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value).size)
             assertEquals(1L, db.memoryDao().countActiveByCampaign(sync1.campaignKey.value))
         } finally {
