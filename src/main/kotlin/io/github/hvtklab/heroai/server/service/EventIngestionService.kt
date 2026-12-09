@@ -87,8 +87,11 @@ class EventIngestionService(
                                     heroAId = pair.heroA.value,
                                     heroBId = pair.heroB.value,
                                     affinityScore = (existing?.affinityScore ?: 0) + delta,
-                                    dynamicCompat = ((existing?.dynamicCompat ?: 0) + result.dynamicCompatDelta)
-                                        .coerceAtMost(MAX_DYNAMIC_COMPAT),
+                                    battleCompat = ((existing?.battleCompat ?: 0) + result.dynamicCompatDelta)
+                                        .coerceAtMost(MAX_BATTLE_COMPAT),
+                                    socialCompat = existing?.socialCompat ?: 0,
+                                    relationType = existing?.relationType
+                                        ?: io.github.hvtklab.heroai.contract.common.HeroRelationType.STRANGER,
                                     lastInteractionDay = gameDay,
                                     isReverted = false,
                                 ),
@@ -123,6 +126,6 @@ class EventIngestionService(
         }
 
     companion object {
-        private const val MAX_DYNAMIC_COMPAT = 15
+        private const val MAX_BATTLE_COMPAT = 15
     }
 }

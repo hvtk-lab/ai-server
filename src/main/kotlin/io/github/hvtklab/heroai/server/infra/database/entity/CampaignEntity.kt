@@ -27,4 +27,8 @@ data class CampaignEntity(
     val lastSeenDay: Int,
     @ColumnInfo(name = "last_seen_game_day")
     val lastSeenGameDay: Int,
+    @ColumnInfo(name = "last_social_game_day")
+    val lastSocialGameDay: Int = 0,
+    @ColumnInfo(name = "last_decay_ym")
+    val lastDecayYm: Int = 0,
 )

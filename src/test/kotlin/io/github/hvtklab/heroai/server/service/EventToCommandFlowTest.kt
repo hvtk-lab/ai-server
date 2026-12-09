@@ -94,11 +94,11 @@ class EventToCommandFlowTest {
             val ftsMatches = db.memoryDao().searchActiveFts(sync1.campaignKey.value, "Guandu")
             assertEquals(6, ftsMatches.size)
 
-            // Verify social pair updated with capped dynamicCompat = 15
+            // Verify social pair updated with capped battleCompat = 15
             val pairs = db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value)
             assertEquals(1, pairs.size)
             assertTrue(pairs.single().affinityScore > 0)
-            assertEquals(15, pairs.single().dynamicCompat)
+            assertEquals(15, pairs.single().battleCompat)
 
             // Poll returns 12 commands; ack removes them; second poll is empty
             val batch1 = commandQueueService.poll(sync1.campaignKey)

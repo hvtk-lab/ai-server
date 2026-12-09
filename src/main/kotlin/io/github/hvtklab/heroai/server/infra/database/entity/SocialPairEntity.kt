@@ -3,6 +3,7 @@ package io.github.hvtklab.heroai.server.infra.database.entity
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
+import io.github.hvtklab.heroai.contract.common.HeroRelationType
 
 @Entity(
     tableName = "social_pairs",
@@ -20,10 +21,16 @@ data class SocialPairEntity(
     val heroBId: String,
     @ColumnInfo(name = "affinity_score")
     val affinityScore: Int = 0,
-    @ColumnInfo(name = "dynamic_compat")
-    val dynamicCompat: Int = 0,
+    @ColumnInfo(name = "battle_compat")
+    val battleCompat: Int = 0,
+    @ColumnInfo(name = "social_compat")
+    val socialCompat: Int = 0,
+    @ColumnInfo(name = "relation_type")
+    val relationType: HeroRelationType = HeroRelationType.STRANGER,
     @ColumnInfo(name = "last_interaction_day")
     val lastInteractionDay: Int = 0,
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,
-)
+) {
+    fun totalDynamicCompat(): Int = battleCompat + socialCompat
+}

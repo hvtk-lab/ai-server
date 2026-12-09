@@ -29,12 +29,14 @@ class SessionService(
     suspend fun syncSession(request: SessionSyncRequest): SessionSyncResponse {
         val key = CampaignKeyHasher.hash(request.campaign)
         val incomingDay = request.currentDate.gameDay
+        val incomingYm = request.currentDate.year * 12 + request.currentDate.month
         var rewoundFromDay: Int? = null
 
         transactionRunner.inTransaction {
             val existing = campaignDao.findByKey(key.value)
 
-            if (existing != null && incomingDay < existing.lastSeenGameDay) {
+            val isRewind = existing != null && incomingDay < existing.lastSeenGameDay
+            if (isRewind) {
                 rewoundFromDay = existing.lastSeenGameDay
                 memoryDao.markRevertedAfter(
                     campaignKey = key.value,
@@ -50,6 +52,17 @@ class SessionService(
                 )
             }
 
+            val nextSocialGameDay = when {
+                existing == null -> incomingDay
+                isRewind -> minOf(existing.lastSocialGameDay, incomingDay)
+                else -> existing.lastSocialGameDay
+            }
+            val nextDecayYm = when {
+                existing == null -> incomingYm
+                isRewind -> minOf(existing.lastDecayYm, incomingYm)
+                else -> existing.lastDecayYm
+            }
+
             campaignDao.upsert(
                 CampaignEntity(
                     campaignKey = key.value,
@@ -62,6 +75,8 @@ class SessionService(
                     lastSeenMonth = request.currentDate.month,
                     lastSeenDay = request.currentDate.day,
                     lastSeenGameDay = incomingDay,
+                    lastSocialGameDay = nextSocialGameDay,
+                    lastDecayYm = nextDecayYm,
                 ),
             )
         }
