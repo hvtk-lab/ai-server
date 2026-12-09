@@ -1,0 +1,120 @@
+package io.github.hvtklab.heroai.server.service
+
+import io.github.hvtklab.heroai.contract.ContractJson
+import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommand
+import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
+import io.github.hvtklab.heroai.contract.bridge.event.DayTickEvent
+import io.github.hvtklab.heroai.contract.bridge.event.EventBatchRequest
+import io.github.hvtklab.heroai.contract.bridge.event.PlayerDecisionEvent
+import io.github.hvtklab.heroai.contract.common.id.HeroId
+import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
+import io.github.hvtklab.heroai.server.domain.memory.MemorySource
+import io.github.hvtklab.heroai.server.domain.memory.ParticipantRole
+import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
+import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
+import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
+import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
+import io.github.hvtklab.heroai.server.infra.database.dao.SocialPairDao
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.PendingCommandEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.SocialPairEntity
+
+class EventIngestionService(
+    private val campaignDao: CampaignDao,
+    private val memoryDao: MemoryDao,
+    private val socialPairDao: SocialPairDao,
+    private val pendingCommandDao: PendingCommandDao,
+    private val battleBondProcessor: BattleBondProcessor,
+    private val transactionRunner: TransactionRunner,
+) {
+    suspend fun ingest(request: EventBatchRequest): EventIngestionResult =
+        transactionRunner.inTransaction {
+            val campaign = campaignDao.findByKey(request.campaignKey.value)
+                ?: return@inTransaction EventIngestionResult.UnknownCampaign
+
+            val playerHeroId = HeroId(campaign.playerId)
+            var totalQueued = 0
+
+            for (event in request.events) {
+                when (event) {
+                    is BattleEndedEvent -> {
+                        val result = battleBondProcessor.process(playerHeroId, event)
+                        val gameDay = event.date.gameDay
+
+                        val content = result.memoryContent
+                        if (content != null) {
+                            val memoryId = memoryDao.insert(
+                                MemoryEntity(
+                                    campaignKey = request.campaignKey.value,
+                                    gameDay = gameDay,
+                                    source = MemorySource.GAME_NATIVE,
+                                    category = MemoryCategory.BATTLE,
+                                    cityId = event.cityId?.value,
+                                    content = content,
+                                ),
+                            )
+                            val participants = result.participantIds.map { heroId ->
+                                MemoryParticipantEntity(
+                                    memoryId = memoryId,
+                                    heroId = heroId.value,
+                                    role = if (heroId == playerHeroId) {
+                                        ParticipantRole.PRIMARY
+                                    } else {
+                                        ParticipantRole.PARTICIPANT
+                                    },
+                                )
+                            }
+                            if (participants.isNotEmpty()) {
+                                memoryDao.insertParticipants(participants)
+                            }
+                        }
+
+                        for ((pairKey, delta) in result.pairDeltas) {
+                            val existing = socialPairDao.findActivePair(
+                                campaignKey = request.campaignKey.value,
+                                heroAId = pairKey.heroA.value,
+                                heroBId = pairKey.heroB.value,
+                            )
+                            socialPairDao.upsert(
+                                SocialPairEntity(
+                                    campaignKey = request.campaignKey.value,
+                                    heroAId = pairKey.heroA.value,
+                                    heroBId = pairKey.heroB.value,
+                                    affinityScore = (existing?.affinityScore ?: 0) + delta,
+                                    lastInteractionDay = gameDay,
+                                    isReverted = false,
+                                ),
+                            )
+                        }
+
+                        if (result.commands.isNotEmpty()) {
+                            pendingCommandDao.insertAll(
+                                result.commands.map { command ->
+                                    PendingCommandEntity(
+                                        commandId = command.commandId.value,
+                                        campaignKey = request.campaignKey.value,
+                                        gameDay = gameDay,
+                                        payloadJson = ContractJson.encodeToString(
+                                            BridgeCommand.serializer(),
+                                            command,
+                                        ),
+                                    )
+                                },
+                            )
+                            totalQueued += result.commands.size
+                        }
+                    }
+
+                    is DayTickEvent, is PlayerDecisionEvent -> {
+                        // Processed in HVTK-5b
+                    }
+                }
+            }
+
+            EventIngestionResult.Accepted(
+                processedEvents = request.events.size,
+                queuedCommands = totalQueued,
+            )
+        }
+}

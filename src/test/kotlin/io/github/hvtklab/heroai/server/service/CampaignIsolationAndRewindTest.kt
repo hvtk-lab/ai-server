@@ -30,7 +30,13 @@ class CampaignIsolationAndRewindTest {
             val caoRef = CampaignRef(HeroId("hero_caocao"), ScenarioId("scenario_190"), "Cao Cao", 155)
             val liuRef = CampaignRef(HeroId("hero_liubei"), ScenarioId("scenario_190"), "Liu Bei", 161)
 
-            val service = SessionService(db.campaignDao(), db.memoryDao(), RoomTransactionRunner(db))
+            val service = SessionService(
+                campaignDao = db.campaignDao(),
+                memoryDao = db.memoryDao(),
+                socialPairDao = db.socialPairDao(),
+                pendingCommandDao = db.pendingCommandDao(),
+                transactionRunner = RoomTransactionRunner(db),
+            )
             val caoSync = service.syncSession(
                 SessionSyncRequest(
                     campaign = caoRef,

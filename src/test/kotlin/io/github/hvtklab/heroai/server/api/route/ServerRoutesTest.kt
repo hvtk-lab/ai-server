@@ -1,17 +1,24 @@
 package io.github.hvtklab.heroai.server.api.route
 
 import io.github.hvtklab.heroai.contract.ContractJson
+import io.github.hvtklab.heroai.contract.bridge.command.CommandBatchResponse
+import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
+import io.github.hvtklab.heroai.contract.bridge.event.EventBatchRequest
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncResponse
 import io.github.hvtklab.heroai.contract.common.CampaignRef
 import io.github.hvtklab.heroai.contract.common.GameDate
 import io.github.hvtklab.heroai.contract.common.HeroRef
+import io.github.hvtklab.heroai.contract.common.id.CityId
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.contract.common.id.ScenarioId
 import io.github.hvtklab.heroai.contract.dashboard.ServerStatusDto
 import io.github.hvtklab.heroai.server.api.config.heroAiModule
+import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
 import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
+import io.github.hvtklab.heroai.server.service.CommandQueueService
+import io.github.hvtklab.heroai.server.service.EventIngestionService
 import io.github.hvtklab.heroai.server.service.SessionService
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -23,6 +30,7 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import java.io.File
 import java.nio.file.Files
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -30,14 +38,33 @@ import kotlin.test.assertTrue
 
 class ServerRoutesTest {
     @Test
-    fun healthSyncAndStatusEndpointsWorkEndToEnd() = testApplication {
+    fun healthSyncEventCommandAndStatusEndpointsWorkEndToEnd() = testApplication {
         val tempDir = Files.createTempDirectory("hero-ai-routes-test").toFile()
         val db = openHeroAiDatabase(File(tempDir, "memory.db").absolutePath)
 
         try {
-            val service = SessionService(db.campaignDao(), db.memoryDao(), RoomTransactionRunner(db))
+            val tx = RoomTransactionRunner(db)
+            val sessionService = SessionService(
+                campaignDao = db.campaignDao(),
+                memoryDao = db.memoryDao(),
+                socialPairDao = db.socialPairDao(),
+                pendingCommandDao = db.pendingCommandDao(),
+                transactionRunner = tx,
+            )
+            val eventIngestionService = EventIngestionService(
+                campaignDao = db.campaignDao(),
+                memoryDao = db.memoryDao(),
+                socialPairDao = db.socialPairDao(),
+                pendingCommandDao = db.pendingCommandDao(),
+                battleBondProcessor = BattleBondProcessor(random = Random(1)),
+                transactionRunner = tx,
+            )
+            val commandQueueService = CommandQueueService(
+                pendingCommandDao = db.pendingCommandDao(),
+                transactionRunner = tx,
+            )
             application {
-                heroAiModule(service)
+                heroAiModule(sessionService, eventIngestionService, commandQueueService)
             }
 
             val healthResponse = client.get("/health")
@@ -64,6 +91,33 @@ class ServerRoutesTest {
             assertEquals(syncDto.campaignKey, statusDto.activeCampaignKey)
             assertEquals("Cao Cao", statusDto.activeCampaign?.playerName)
             assertEquals(GameDate(190, 3, 15), statusDto.lastGameDate)
+
+            val eventBatch = EventBatchRequest(
+                campaignKey = syncDto.campaignKey,
+                events = listOf(
+                    BattleEndedEvent(
+                        date = GameDate(190, 3, 15),
+                        cityId = CityId("city_luoyang"),
+                        cityName = "Luoyang",
+                        won = true,
+                        comradeIds = listOf(HeroId("hero_xiahou")),
+                    ),
+                ),
+            )
+            val eventResponse = client.post("/api/v1/events/batch") {
+                contentType(ContentType.Application.Json)
+                setBody(ContractJson.encodeToString(eventBatch))
+            }
+            assertEquals(HttpStatusCode.Accepted, eventResponse.status)
+            val ackDto = ContractJson.decodeFromString<EventBatchAckDto>(eventResponse.bodyAsText())
+            assertTrue(ackDto.accepted)
+            assertEquals(1, ackDto.processedEvents)
+            assertEquals(2, ackDto.queuedCommands)
+
+            val cmdResponse = client.get("/api/v1/commands?campaignKey=${syncDto.campaignKey.value}")
+            assertEquals(HttpStatusCode.OK, cmdResponse.status)
+            val cmdBatch = ContractJson.decodeFromString<CommandBatchResponse>(cmdResponse.bodyAsText())
+            assertEquals(2, cmdBatch.commands.size)
         } finally {
             db.close()
             tempDir.deleteRecursively()

@@ -1,8 +1,11 @@
 package io.github.hvtklab.heroai.server
 
 import io.github.hvtklab.heroai.server.api.config.heroAiModule
+import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
 import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
+import io.github.hvtklab.heroai.server.service.CommandQueueService
+import io.github.hvtklab.heroai.server.service.EventIngestionService
 import io.github.hvtklab.heroai.server.service.SessionService
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -21,13 +24,32 @@ fun main(args: Array<String>) {
         },
     )
 
+    val transactionRunner = RoomTransactionRunner(database)
     val sessionService = SessionService(
         campaignDao = database.campaignDao(),
         memoryDao = database.memoryDao(),
-        transactionRunner = RoomTransactionRunner(database),
+        socialPairDao = database.socialPairDao(),
+        pendingCommandDao = database.pendingCommandDao(),
+        transactionRunner = transactionRunner,
+    )
+    val eventIngestionService = EventIngestionService(
+        campaignDao = database.campaignDao(),
+        memoryDao = database.memoryDao(),
+        socialPairDao = database.socialPairDao(),
+        pendingCommandDao = database.pendingCommandDao(),
+        battleBondProcessor = BattleBondProcessor(),
+        transactionRunner = transactionRunner,
+    )
+    val commandQueueService = CommandQueueService(
+        pendingCommandDao = database.pendingCommandDao(),
+        transactionRunner = transactionRunner,
     )
     embeddedServer(CIO, host = "127.0.0.1", port = port) {
-        heroAiModule(sessionService)
+        heroAiModule(
+            sessionService = sessionService,
+            eventIngestionService = eventIngestionService,
+            commandQueueService = commandQueueService,
+        )
     }.start(wait = true)
 }
 
