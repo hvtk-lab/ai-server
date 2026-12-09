@@ -1,0 +1,29 @@
+package io.github.hvtklab.heroai.server.infra.database.entity
+
+import androidx.room3.ColumnInfo
+import androidx.room3.Entity
+import androidx.room3.Index
+
+@Entity(
+    tableName = "social_pairs",
+    primaryKeys = ["campaign_key", "hero_a_id", "hero_b_id"],
+    indices = [
+        Index(value = ["campaign_key", "is_reverted"]),
+    ],
+)
+data class SocialPairEntity(
+    @ColumnInfo(name = "campaign_key")
+    val campaignKey: String,
+    @ColumnInfo(name = "hero_a_id")
+    val heroAId: String,
+    @ColumnInfo(name = "hero_b_id")
+    val heroBId: String,
+    @ColumnInfo(name = "affinity_score")
+    val affinityScore: Int = 0,
+    @ColumnInfo(name = "dynamic_compat")
+    val dynamicCompat: Int = 0,
+    @ColumnInfo(name = "last_interaction_day")
+    val lastInteractionDay: Int = 0,
+    @ColumnInfo(name = "is_reverted")
+    val isReverted: Boolean = false,
+)

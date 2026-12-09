@@ -1,0 +1,63 @@
+package io.github.hvtklab.heroai.server.service
+
+import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
+import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommandAckRequest
+import io.github.hvtklab.heroai.contract.common.HeroPair
+import io.github.hvtklab.heroai.contract.common.id.CampaignKey
+import io.github.hvtklab.heroai.contract.common.id.CommandId
+import io.github.hvtklab.heroai.contract.common.id.HeroId
+import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
+import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+
+class CommandAckQueueTest {
+    @Test
+    fun pollIsIdempotentUntilExplicitAckAndAckIsIdempotent() = runTest {
+        val tempDir = Files.createTempDirectory("hero-ai-ack-test").toFile()
+        val db = openHeroAiDatabase(File(tempDir, "memory.db").absolutePath)
+
+        try {
+            val queue = CommandQueueService(
+                pendingCommandDao = db.pendingCommandDao(),
+                transactionRunner = RoomTransactionRunner(db),
+            )
+            val key = CampaignKey("camp_01")
+            val cmd1 = AdjustRelationMetricsCommand(
+                commandId = CommandId("cmd-1"),
+                pair = HeroPair.of(HeroId("hero_a"), HeroId("hero_b")),
+                favorDelta = 5,
+            )
+            val cmd2 = AdjustRelationMetricsCommand(
+                commandId = CommandId("cmd-2"),
+                pair = HeroPair.of(HeroId("hero_a"), HeroId("hero_c")),
+                favorDelta = 3,
+            )
+
+            queue.enqueue(key, gameDay = 100, commands = listOf(cmd1, cmd2))
+
+            assertEquals(2, queue.poll(key).commands.size)
+            assertEquals(2, queue.poll(key).commands.size)
+
+            val acked1 = queue.ack(BridgeCommandAckRequest(campaignKey = key, commandIds = listOf(CommandId("cmd-1"))))
+            assertEquals(1, acked1)
+
+            val afterPartialAck = queue.poll(key)
+            assertEquals(1, afterPartialAck.commands.size)
+            assertEquals(CommandId("cmd-2"), afterPartialAck.commands.single().commandId)
+
+            assertEquals(0, queue.ack(BridgeCommandAckRequest(campaignKey = key, commandIds = listOf(CommandId("cmd-1")))))
+            assertEquals(0, queue.ack(BridgeCommandAckRequest(campaignKey = key, commandIds = emptyList())))
+
+            assertEquals(1, queue.ack(BridgeCommandAckRequest(campaignKey = key, commandIds = listOf(CommandId("cmd-2")))))
+            assertTrue(queue.poll(key).commands.isEmpty())
+        } finally {
+            db.close()
+            tempDir.deleteRecursively()
+        }
+    }
+}
