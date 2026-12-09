@@ -38,6 +38,8 @@ data class RelationshipEntity(
     val relationType: HeroRelationType = HeroRelationType.STRANGER,
     @ColumnInfo(name = "last_interaction_day")
     val lastInteractionDay: Int = 0,
+    @ColumnInfo(name = "cooldown_until_month_index")
+    val cooldownUntilMonthIndex: Int = 0,
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,
 ) {

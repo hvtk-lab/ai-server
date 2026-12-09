@@ -83,6 +83,7 @@ class SessionService(
                     lastSeenGameDay = incomingDay,
                     lastSocialGameDay = nextSocialGameDay,
                     lastDecayMonthIndex = nextDecayMonthIndex,
+                    historicalSeeded = existing?.historicalSeeded ?: false,
                 ),
             )
         }

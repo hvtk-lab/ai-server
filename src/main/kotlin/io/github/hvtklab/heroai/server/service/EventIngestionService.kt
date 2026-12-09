@@ -17,6 +17,7 @@ import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
 import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
 import io.github.hvtklab.heroai.server.domain.social.DynamicCompatibility
 import io.github.hvtklab.heroai.server.domain.social.FriendshipStageUpdater
+import io.github.hvtklab.heroai.server.domain.social.HistoricalRelationSeeder
 import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
 import io.github.hvtklab.heroai.server.domain.social.Relationship
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
@@ -42,6 +43,7 @@ class EventIngestionService(
     private val dailySocialProcessor: DailySocialProcessor,
     private val monthlyDecayProcessor: MonthlyDecayProcessor,
     private val transactionRunner: TransactionRunner,
+    private val historicalRelationSeeder: HistoricalRelationSeeder = HistoricalRelationSeeder(),
     private val nextCommandId: () -> CommandId = { CommandId("cmd-${Uuid.generateV7()}") },
 ) {
     /**
@@ -151,7 +153,30 @@ class EventIngestionService(
         val currentMonthIndex = event.date.inWholeMonths
         var nextSocialGameDay = campaign.lastSocialGameDay
         var nextDecayMonthIndex = campaign.lastDecayMonthIndex
+        var nextHistoricalSeeded = campaign.historicalSeeded
         var queued = 0
+
+        if (!nextHistoricalSeeded && event.heroes.isNotEmpty()) {
+            val existing = relationshipDao.findActiveByCampaign(campaign.campaignKey)
+                .associate { entity ->
+                    val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
+                    pair to entity.toRelationship(pair)
+                }
+            val seeded = historicalRelationSeeder.seed(
+                heroes = event.heroes,
+                existingRelationships = existing,
+                gameDay = gameDay,
+            )
+            for (relationship in seeded) {
+                relationshipDao.upsert(
+                    relationship.toEntity(
+                        campaignKey = campaign.campaignKey,
+                        gameDay = gameDay,
+                    ),
+                )
+            }
+            nextHistoricalSeeded = true
+        }
 
         if (dailySocialProcessor.shouldRun(gameDay, nextSocialGameDay)) {
             val relationships = relationshipDao.findActiveByCampaign(campaign.campaignKey)
@@ -213,11 +238,13 @@ class EventIngestionService(
 
         val updatedCampaign = if (
             nextSocialGameDay != campaign.lastSocialGameDay ||
-            nextDecayMonthIndex != campaign.lastDecayMonthIndex
+            nextDecayMonthIndex != campaign.lastDecayMonthIndex ||
+            nextHistoricalSeeded != campaign.historicalSeeded
         ) {
             val saved = campaign.copy(
                 lastSocialGameDay = nextSocialGameDay,
                 lastDecayMonthIndex = nextDecayMonthIndex,
+                historicalSeeded = nextHistoricalSeeded,
             )
             campaignDao.upsert(saved)
             saved
@@ -299,6 +326,7 @@ class EventIngestionService(
             social = socialCompat,
         ),
         lastInteractionDay = lastInteractionDay,
+        cooldownUntilMonthIndex = cooldownUntilMonthIndex,
     )
 
     private fun Relationship.toEntity(
@@ -317,6 +345,7 @@ class EventIngestionService(
         socialCompat = compatibility.social,
         relationType = type,
         lastInteractionDay = lastInteractionDay,
+        cooldownUntilMonthIndex = cooldownUntilMonthIndex,
         isReverted = false,
     )
 }
