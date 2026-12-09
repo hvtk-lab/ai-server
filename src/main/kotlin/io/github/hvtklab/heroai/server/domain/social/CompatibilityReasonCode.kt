@@ -1,15 +1,17 @@
 package io.github.hvtklab.heroai.server.domain.social
 
-enum class CompatibilityReasonCode {
-    COMPLEMENTARY_TRACK,
-    SAME_TRACK,
-    SAME_BRANCH,
-    TIER_GAP_MODERATE,
-    TIER_GAP_LARGE,
-    SHARED_HOBBY,
-    WINE_CLASH,
-    MUTUAL_PRIDE,
-    JEALOUS_OF_HIGHER_TIER,
-    INDIFFERENT_TEMPERAMENT,
-    SAME_FACTION,
+enum class CompatibilityReasonCode(
+    val delta: Int,
+) {
+    COMPLEMENTARY_TRACK(18),
+    SAME_TRACK(12),
+    SAME_BRANCH(6),
+    TIER_GAP_MODERATE(-6),
+    TIER_GAP_LARGE(-14),
+    SHARED_HOBBY(6),
+    WINE_CLASH(-12),
+    MUTUAL_PRIDE(-10),
+    JEALOUS_OF_HIGHER_TIER(-10),
+    INDIFFERENT_TEMPERAMENT(-4),
+    SAME_FACTION(10),
 }
