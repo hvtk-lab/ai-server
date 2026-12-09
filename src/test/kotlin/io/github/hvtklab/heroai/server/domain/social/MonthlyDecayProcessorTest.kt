@@ -1,13 +1,13 @@
 package io.github.hvtklab.heroai.server.domain.social
 
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
+import io.github.hvtklab.heroai.contract.bridge.command.SetRelationCommand
 import io.github.hvtklab.heroai.contract.common.HeroPair
 import io.github.hvtklab.heroai.contract.common.HeroRelationType
 import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MonthlyDecayProcessorTest {
@@ -55,14 +55,38 @@ class MonthlyDecayProcessorTest {
         assertEquals(friendPair, friendDecay.updated.pair)
         assertEquals(RelationMetrics(favor = -5, respect = -2, gratitude = -1, approval = 0), friendDecay.delta)
         assertEquals(RelationMetrics(favor = 1_195, respect = 478, gratitude = 99, approval = 0), friendDecay.updated.metrics)
-        val cmd = friendDecay.command as AdjustRelationMetricsCommand
+        val cmd = friendDecay.commands.single() as AdjustRelationMetricsCommand
         assertEquals(friendDecay.delta, cmd.delta)
 
         val npcLoverDecay = outcomes[1]
         assertEquals(npcLoverPair, npcLoverDecay.updated.pair)
         assertEquals(RelationMetrics(favor = 0, respect = -3, gratitude = -1, approval = -1), npcLoverDecay.delta)
         assertEquals(RelationMetrics(favor = 0, respect = 597, gratitude = 239, approval = 9), npcLoverDecay.updated.metrics)
-        assertNull(npcLoverDecay.command)
+        assertTrue(npcLoverDecay.commands.isEmpty())
+    }
+
+    @Test
+    fun emitsSetRelationCommandWhenDecayDropsStageBelowThresholdForNpcPair() {
+        val processor = MonthlyDecayProcessor()
+        val npcPair = HeroPair.of(HeroId("c"), HeroId("d"))
+        val outcomes = processor.process(
+            currentGameDay = 1_000,
+            relationships = listOf(
+                Relationship(
+                    pair = npcPair,
+                    type = HeroRelationType.FRIEND,
+                    metrics = RelationMetrics(favor = 300),
+                    lastInteractionDay = 100,
+                ),
+            ),
+            playerHeroId = HeroId("a"),
+        )
+
+        val outcome = outcomes.single()
+        assertEquals(HeroRelationType.ACQUAINTANCE, outcome.updated.type)
+        val setCmd = outcome.commands.single() as SetRelationCommand
+        assertEquals(npcPair, setCmd.pair)
+        assertEquals(HeroRelationType.ACQUAINTANCE, setCmd.relationType)
     }
 
     @Test

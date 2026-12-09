@@ -8,6 +8,7 @@ import io.github.hvtklab.heroai.contract.bridge.event.DayTickEvent
 import io.github.hvtklab.heroai.contract.bridge.event.PlayerDecisionEvent
 import io.github.hvtklab.heroai.contract.common.HeroPair
 import io.github.hvtklab.heroai.contract.common.RelationMetrics
+import io.github.hvtklab.heroai.contract.common.id.CommandId
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
 import io.github.hvtklab.heroai.server.domain.memory.MemorySource
@@ -15,6 +16,7 @@ import io.github.hvtklab.heroai.server.domain.memory.ParticipantRole
 import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
 import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
 import io.github.hvtklab.heroai.server.domain.social.DynamicCompatibility
+import io.github.hvtklab.heroai.server.domain.social.FriendshipStageUpdater
 import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
 import io.github.hvtklab.heroai.server.domain.social.Relationship
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
@@ -27,6 +29,10 @@ import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEn
 import io.github.hvtklab.heroai.server.infra.database.entity.PendingCommandEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.RelationshipEntity
 
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+@OptIn(ExperimentalUuidApi::class)
 class EventIngestionService(
     private val campaignDao: CampaignDao,
     private val memoryDao: MemoryDao,
@@ -36,6 +42,7 @@ class EventIngestionService(
     private val dailySocialProcessor: DailySocialProcessor,
     private val monthlyDecayProcessor: MonthlyDecayProcessor,
     private val transactionRunner: TransactionRunner,
+    private val nextCommandId: () -> CommandId = { CommandId("cmd-${Uuid.generateV7()}") },
 ) {
     /**
      * Ingests a batch of bridge events atomically inside a single database transaction.
@@ -105,6 +112,7 @@ class EventIngestionService(
             )
         }
 
+        val stageCommands = mutableListOf<ServerCommand>()
         for ((pair, delta) in result.pairDeltas) {
             val existing = relationshipDao.findActivePair(
                 campaignKey = campaignKey,
@@ -112,15 +120,18 @@ class EventIngestionService(
                 heroBId = pair.heroB.value,
             )?.toRelationship(pair) ?: Relationship(pair = pair)
 
-            val updated = existing.copy(
-                metrics = existing.metrics + delta,
-                compatibility = existing.compatibility.addBattle(result.dynamicCompatDelta),
-                lastInteractionDay = gameDay,
+            val updated = FriendshipStageUpdater.updateStage(
+                existing.copy(
+                    metrics = existing.metrics + delta,
+                    compatibility = existing.compatibility.addBattle(result.dynamicCompatDelta),
+                    lastInteractionDay = gameDay,
+                ),
             )
+            FriendshipStageUpdater.transitionCommand(existing, updated, nextCommandId)?.let { stageCommands += it }
             relationshipDao.upsert(updated.toEntity(campaignKey = campaignKey, gameDay = gameDay))
         }
 
-        return enqueueCommands(campaignKey, gameDay, result.commands)
+        return enqueueCommands(campaignKey, gameDay, result.commands + stageCommands)
     }
 
     /**
@@ -194,7 +205,7 @@ class EventIngestionService(
                         gameDay = gameDay,
                     ),
                 )
-                decay.command?.let { decayCommands += it }
+                decayCommands += decay.commands
             }
             queued += enqueueCommands(campaign.campaignKey, gameDay, decayCommands)
             nextDecayMonthIndex = currentMonthIndex

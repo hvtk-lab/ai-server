@@ -1,6 +1,7 @@
 package io.github.hvtklab.heroai.server.domain.social
 
 import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
+import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
 import io.github.hvtklab.heroai.contract.common.HeroRelationType
 import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.id.CommandId
@@ -44,25 +45,27 @@ class MonthlyDecayProcessor(
                 gratitude = -gratitudeDrop,
                 approval = -approvalDrop,
             )
-            val updated = relationship.copy(
-                metrics = metrics + delta,
+            val updated = FriendshipStageUpdater.updateStage(
+                relationship.copy(
+                    metrics = metrics + delta,
+                ),
             )
             val involvesPlayer = playerHeroId != null &&
                 (relationship.pair.heroA == playerHeroId || relationship.pair.heroB == playerHeroId)
-            val command = if (involvesPlayer) {
-                AdjustRelationMetricsCommand(
+            val commands = mutableListOf<ServerCommand>()
+            if (involvesPlayer) {
+                commands += AdjustRelationMetricsCommand(
                     commandId = nextCommandId(),
                     pair = relationship.pair,
                     delta = delta,
                 )
-            } else {
-                null
             }
+            FriendshipStageUpdater.transitionCommand(relationship, updated, nextCommandId)?.let { commands += it }
 
             outcomes += MonthlyDecayOutcome(
                 updated = updated,
                 delta = delta,
-                command = command,
+                commands = commands,
             )
         }
 
