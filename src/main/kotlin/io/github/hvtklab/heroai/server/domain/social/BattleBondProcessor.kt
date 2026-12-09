@@ -64,11 +64,13 @@ class BattleBondProcessor(
                     gratitude = gratitudeDelta,
                     approval = approvalDelta,
                 )
-                commands += AdjustRelationMetricsCommand(
-                    commandId = nextCommandId(),
-                    pair = pair,
-                    delta = delta,
-                )
+                if (playerHeroId != null && (pair.heroA == playerHeroId || pair.heroB == playerHeroId)) {
+                    commands += AdjustRelationMetricsCommand(
+                        commandId = nextCommandId(),
+                        pair = pair,
+                        delta = delta,
+                    )
+                }
 
                 pairDeltas[pair] = delta
             }

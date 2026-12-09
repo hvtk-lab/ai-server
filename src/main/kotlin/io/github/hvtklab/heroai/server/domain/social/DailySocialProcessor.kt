@@ -201,9 +201,11 @@ class DailySocialProcessor(
         involvesPlayer: Boolean,
         partner: HeroSnapshot,
     ): SocialInteractionOutcome {
-        val delta = RelationMetrics(favor = ARGUE_FAVOR_DELTA)
+        val updatedFavor = (relationship.metrics.favor + ARGUE_FAVOR_DELTA).coerceAtLeast(0)
+        val appliedFavorDelta = updatedFavor - relationship.metrics.favor
+        val delta = RelationMetrics(favor = appliedFavorDelta)
         val updatedMetrics = relationship.metrics.copy(
-            favor = (relationship.metrics.favor + ARGUE_FAVOR_DELTA).coerceAtLeast(0),
+            favor = updatedFavor,
         )
         val updatedCompat = relationship.compatibility.addSocial(ARGUE_SOCIAL_COMPAT_DELTA)
         val updated = relationship.copy(
@@ -212,14 +214,15 @@ class DailySocialProcessor(
             lastInteractionDay = gameDay,
         )
 
-        val commands = mutableListOf<ServerCommand>(
-            AdjustRelationMetricsCommand(
-                commandId = nextCommandId(),
-                pair = relationship.pair,
-                delta = delta,
-            ),
-        )
+        val commands = mutableListOf<ServerCommand>()
         if (involvesPlayer) {
+            if (appliedFavorDelta != 0) {
+                commands += AdjustRelationMetricsCommand(
+                    commandId = nextCommandId(),
+                    pair = relationship.pair,
+                    delta = delta,
+                )
+            }
             commands += ShowNotificationCommand(
                 commandId = nextCommandId(),
                 title = LocalizedText(
@@ -230,9 +233,9 @@ class DailySocialProcessor(
                     templateKey = "social.conflict.body",
                     params = mapOf(
                         "hero" to HeroParam(partner.heroId, partner.name),
-                        "delta" to TextParam(ARGUE_FAVOR_DELTA.toString()),
+                        "delta" to TextParam(appliedFavorDelta.toString()),
                     ),
-                    fallbackText = "${partner.name} visited and had a disagreement ($ARGUE_FAVOR_DELTA).",
+                    fallbackText = "${partner.name} visited and had a disagreement ($appliedFavorDelta).",
                 ),
                 importance = NotificationImportance.LOW,
                 subjectHeroId = partner.heroId,
@@ -244,7 +247,7 @@ class DailySocialProcessor(
             delta = delta,
             kind = SocialInteractionKind.CONFLICT,
             memoryCategory = MemoryCategory.CONFLICT,
-            memoryContent = "${heroA.name} and ${heroB.name} disagreed during a social visit ($ARGUE_FAVOR_DELTA).",
+            memoryContent = "${heroA.name} and ${heroB.name} disagreed during a social visit ($appliedFavorDelta).",
             cityId = heroA.cityId ?: heroB.cityId,
             commands = commands,
         )
@@ -266,13 +269,9 @@ class DailySocialProcessor(
         }
         gain = maxOf(MIN_FINAL_HARMONY_GAIN, gain)
 
-        val cap = if (relationship.type in closeBondRelations) CLOSE_BOND_AFFINITY_CAP else FRIEND_AFFINITY_CAP
-        val allowedGain = (cap - relationship.metrics.total).coerceAtLeast(0)
-        val appliedGain = minOf(gain, allowedGain)
         val delta = RelationMetrics(favor = gain)
-
         val updatedMetrics = relationship.metrics.copy(
-            favor = relationship.metrics.favor + appliedGain,
+            favor = relationship.metrics.favor + gain,
         )
         val updatedCompat = if (totalCompat >= 0) {
             relationship.compatibility.addSocial(HARMONY_SOCIAL_COMPAT_DELTA)
@@ -285,14 +284,13 @@ class DailySocialProcessor(
             lastInteractionDay = gameDay,
         )
 
-        val commands = mutableListOf<ServerCommand>(
-            AdjustRelationMetricsCommand(
+        val commands = mutableListOf<ServerCommand>()
+        if (involvesPlayer) {
+            commands += AdjustRelationMetricsCommand(
                 commandId = nextCommandId(),
                 pair = relationship.pair,
                 delta = delta,
-            ),
-        )
-        if (involvesPlayer) {
+            )
             commands += ShowNotificationCommand(
                 commandId = nextCommandId(),
                 title = LocalizedText(
@@ -379,17 +377,6 @@ class DailySocialProcessor(
         const val COURTING_GAIN_MULTIPLIER = 1.35
         const val MIN_FINAL_HARMONY_GAIN = 6
         const val HARMONY_SOCIAL_COMPAT_DELTA = 1
-        const val FRIEND_AFFINITY_CAP = 1400
-        const val CLOSE_BOND_AFFINITY_CAP = 1800
-
-        private val closeBondRelations: Set<HeroRelationType> = setOf(
-            HeroRelationType.LOVER,
-            HeroRelationType.SWORN_SIBLING,
-            HeroRelationType.SPOUSE,
-            HeroRelationType.PARENT,
-            HeroRelationType.CHILD,
-            HeroRelationType.SIBLING,
-        )
 
         private val hotTemperedTraits: Set<String> = setOf(
             "proud",

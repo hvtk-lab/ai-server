@@ -61,11 +61,12 @@ class BattleBondProcessorTest {
             playerHeroId = playerId,
         )
 
-        // C(3,2) = 3 pair adjustments + 1 notification = 4 commands
-        assertEquals(4, result.commands.size)
+        // 2 player pairs emit AdjustRelationMetricsCommand + 1 notification = 3 commands; all C(3,2)=3 pairs recorded in pairDeltas
+        assertEquals(3, result.commands.size)
         assertEquals(BattleBondProcessor.WON_DYNAMIC_COMPAT, result.dynamicCompatDelta)
         val adjustments = result.commands.filterIsInstance<AdjustRelationMetricsCommand>()
-        assertEquals(3, adjustments.size)
+        assertEquals(2, adjustments.size)
+        assertTrue(adjustments.all { it.pair.heroA == playerId || it.pair.heroB == playerId })
         assertEquals(3, result.pairDeltas.size)
 
         val note = result.commands.last() as ShowNotificationCommand
@@ -103,15 +104,13 @@ class BattleBondProcessorTest {
             playerHeroId = playerId,
         )
 
-        assertEquals(1, result.commands.size)
+        assertTrue(result.commands.isEmpty())
         assertEquals(BattleBondProcessor.LOST_DYNAMIC_COMPAT, result.dynamicCompatDelta)
-        val adj = result.commands.single() as AdjustRelationMetricsCommand
-        assertEquals(HeroPair.of(guanYu, zhangFei), adj.pair)
-        assertTrue(adj.delta.favor in 1..3)
-        assertEquals(0, adj.delta.respect)
-        assertTrue(adj.delta.gratitude in 1..2)
-        assertEquals(0, adj.delta.approval)
-        assertTrue(adj.commandId.value.startsWith("cmd-"))
-        assertEquals(40, adj.commandId.value.length)
+        val npcPair = HeroPair.of(guanYu, zhangFei)
+        val delta = result.pairDeltas.getValue(npcPair)
+        assertTrue(delta.favor in 1..3)
+        assertEquals(0, delta.respect)
+        assertTrue(delta.gratitude in 1..2)
+        assertEquals(0, delta.approval)
     }
 }

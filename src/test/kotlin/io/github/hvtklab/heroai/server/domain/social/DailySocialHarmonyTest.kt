@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 
 class DailySocialHarmonyTest {
     @Test
-    fun increasesAffinityAndSocialCompatOnCompatiblePairAndCapsFriendAt1400() {
+    fun increasesAffinityAndSocialCompatUncappedAndSkipsCommandsForNpcPairs() {
         val harmonySeed = findHarmonySeed()
         val processor = DailySocialProcessor(random = Random(harmonySeed))
         val prov = ProvinceId("prov_xu")
@@ -62,35 +62,37 @@ class DailySocialHarmonyTest {
         val outcome = outcomes.single()
         assertEquals(SocialInteractionKind.HARMONY, outcome.kind)
         assertTrue(outcome.delta.favor >= 6)
-        assertEquals(1400, outcome.updated.metrics.total)
-        assertEquals(6, outcome.updated.compatibility.social) // capped at 6
+        assertEquals(1390 + outcome.delta.favor, outcome.updated.metrics.total)
+        assertEquals(DynamicCompatibility.MAX_SOCIAL, outcome.updated.compatibility.social)
         assertEquals(MemoryCategory.SOCIAL, outcome.memoryCategory)
-        assertTrue(outcome.commands.none { it is ShowNotificationCommand })
-        assertEquals(1, outcome.commands.filterIsInstance<AdjustRelationMetricsCommand>().size)
+        assertTrue(outcome.commands.isEmpty())
     }
 
     @Test
-    fun allowsCloseBondsAndLoversAbove1400UpTo1800() {
+    fun emitsAdjustAndNotificationCommandsForPlayerHarmonyWithoutCap() {
         val harmonySeed = findHarmonySeed()
         val prov = ProvinceId("prov_xu")
         val a = HeroSnapshot(heroId = HeroId("hero_a"), name = "A", provinceId = prov)
         val b = HeroSnapshot(heroId = HeroId("hero_b"), name = "B", provinceId = prov)
         val pair = HeroPair.of(a.heroId, b.heroId)
 
-        for (relation in listOf(HeroRelationType.LOVER, HeroRelationType.SWORN_SIBLING, HeroRelationType.SPOUSE)) {
-            val existing = mapOf(
-                pair to Relationship(
-                    pair = pair,
-                    type = relation,
-                    metrics = RelationMetrics(favor = 1790),
-                ),
-            )
-            val outcomes = DailySocialProcessor(random = Random(harmonySeed)).process(
-                event = DayTickEvent(GameDate(190, 5, 8), listOf(a, b)),
-                existingRelationships = existing,
-            )
-            assertEquals(1800, outcomes.single().updated.metrics.total, "Expected 1800 cap for $relation")
-        }
+        val existing = mapOf(
+            pair to Relationship(
+                pair = pair,
+                type = HeroRelationType.LOVER,
+                metrics = RelationMetrics(favor = 1850),
+            ),
+        )
+        val outcome = DailySocialProcessor(random = Random(harmonySeed)).process(
+            event = DayTickEvent(GameDate(190, 5, 8), listOf(a, b)),
+            existingRelationships = existing,
+            playerHeroId = a.heroId,
+        ).single()
+
+        assertEquals(1850 + outcome.delta.favor, outcome.updated.metrics.total)
+        val adj = outcome.commands.filterIsInstance<AdjustRelationMetricsCommand>().single()
+        assertEquals(outcome.delta, adj.delta)
+        assertEquals(1, outcome.commands.filterIsInstance<ShowNotificationCommand>().size)
     }
 
     private fun findHarmonySeed(): Int = (1..200).first { seed ->
