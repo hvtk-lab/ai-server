@@ -114,10 +114,7 @@ class EventIngestionService(
 
             val updated = existing.copy(
                 metrics = existing.metrics + delta,
-                compatibility = existing.compatibility.copy(
-                    battle = (existing.compatibility.battle + result.dynamicCompatDelta)
-                        .coerceAtMost(MAX_BATTLE_COMPAT),
-                ),
+                compatibility = existing.compatibility.addBattle(result.dynamicCompatDelta),
                 lastInteractionDay = gameDay,
             )
             relationshipDao.upsert(updated.toEntity(campaignKey = campaignKey, gameDay = gameDay))
@@ -310,8 +307,4 @@ class EventIngestionService(
         lastInteractionDay = lastInteractionDay,
         isReverted = false,
     )
-
-    companion object {
-        private const val MAX_BATTLE_COMPAT = 15
-    }
 }

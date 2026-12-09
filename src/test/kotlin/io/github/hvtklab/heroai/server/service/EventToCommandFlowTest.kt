@@ -83,8 +83,8 @@ class EventToCommandFlowTest {
                 ),
             )
 
-            // 6 consecutive wins with the same pair -> dynamicCompat capped at +15 (6 * 3 = 18 -> 15)
-            repeat(6) { idx ->
+            // 7 consecutive wins with the same pair -> battleCompat capped at +18 (7 * 3 = 21 -> 18)
+            repeat(7) { idx ->
                 val result = eventService.ingest(
                     BridgeEventBatchRequest(
                         campaignKey = sync1.campaignKey,
@@ -104,17 +104,17 @@ class EventToCommandFlowTest {
 
             // Verify memory & FTS5
             val ftsMatches = db.memoryDao().searchActiveFts(sync1.campaignKey.value, "Guandu")
-            assertEquals(6, ftsMatches.size)
+            assertEquals(7, ftsMatches.size)
 
-            // Verify social pair updated with capped battleCompat = 15
+            // Verify social pair updated with capped battleCompat = 18
             val pairs = db.relationshipDao().findActiveByCampaign(sync1.campaignKey.value)
             assertEquals(1, pairs.size)
             assertTrue(pairs.single().totalRelationPoints > 0)
-            assertEquals(15, pairs.single().battleCompat)
+            assertEquals(18, pairs.single().battleCompat)
 
-            // Poll returns 12 commands; ack removes them; second poll is empty
+            // Poll returns 14 commands; ack removes them; second poll is empty
             val batch1 = commandQueueService.poll(sync1.campaignKey)
-            assertEquals(12, batch1.commands.size)
+            assertEquals(14, batch1.commands.size)
             assertIs<AdjustRelationMetricsCommand>(batch1.commands[0])
             assertIs<ShowNotificationCommand>(batch1.commands[1])
 
@@ -124,7 +124,7 @@ class EventToCommandFlowTest {
                     commandIds = batch1.commands.map { it.commandId },
                 ),
             )
-            assertEquals(12, acked)
+            assertEquals(14, acked)
             assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
 
             // Advance to future date and ingest another battle without acking yet
@@ -161,7 +161,7 @@ class EventToCommandFlowTest {
             assertEquals(GameDate(190, 8, 10).gameDay, rewind.rewoundFromDay)
             assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
             assertEquals(1, db.relationshipDao().findActiveByCampaign(sync1.campaignKey.value).size)
-            assertEquals(6L, db.memoryDao().countActiveByCampaign(sync1.campaignKey.value))
+            assertEquals(7L, db.memoryDao().countActiveByCampaign(sync1.campaignKey.value))
 
             // DayTick +7 days triggers weekly province social interaction
             val prov = ProvinceId("prov_yan")

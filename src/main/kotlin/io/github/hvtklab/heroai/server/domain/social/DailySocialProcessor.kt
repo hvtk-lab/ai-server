@@ -205,10 +205,7 @@ class DailySocialProcessor(
         val updatedMetrics = relationship.metrics.copy(
             favor = (relationship.metrics.favor + ARGUE_FAVOR_DELTA).coerceAtLeast(0),
         )
-        val updatedCompat = relationship.compatibility.copy(
-            social = (relationship.compatibility.social + ARGUE_SOCIAL_COMPAT_DELTA)
-                .coerceAtLeast(MIN_SOCIAL_COMPAT),
-        )
+        val updatedCompat = relationship.compatibility.addSocial(ARGUE_SOCIAL_COMPAT_DELTA)
         val updated = relationship.copy(
             metrics = updatedMetrics,
             compatibility = updatedCompat,
@@ -278,9 +275,7 @@ class DailySocialProcessor(
             favor = relationship.metrics.favor + appliedGain,
         )
         val updatedCompat = if (totalCompat >= 0) {
-            relationship.compatibility.copy(
-                social = minOf(MAX_SOCIAL_COMPAT, relationship.compatibility.social + HARMONY_SOCIAL_COMPAT_DELTA),
-            )
+            relationship.compatibility.addSocial(HARMONY_SOCIAL_COMPAT_DELTA)
         } else {
             relationship.compatibility
         }
@@ -378,14 +373,12 @@ class DailySocialProcessor(
         const val CALM_ARGUE_MODIFIER = -2
         const val ARGUE_FAVOR_DELTA = -15
         const val ARGUE_SOCIAL_COMPAT_DELTA = -2
-        const val MIN_SOCIAL_COMPAT = -10
 
         const val MIN_BASE_HARMONY_GAIN = 15
         const val MAX_BASE_HARMONY_GAIN_EXCLUSIVE = 36
         const val COURTING_GAIN_MULTIPLIER = 1.35
         const val MIN_FINAL_HARMONY_GAIN = 6
         const val HARMONY_SOCIAL_COMPAT_DELTA = 1
-        const val MAX_SOCIAL_COMPAT = 6
         const val FRIEND_AFFINITY_CAP = 1400
         const val CLOSE_BOND_AFFINITY_CAP = 1800
 
