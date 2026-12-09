@@ -5,6 +5,8 @@ import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommandAckRequest
 import io.github.hvtklab.heroai.contract.bridge.command.ShowNotificationCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
 import io.github.hvtklab.heroai.contract.bridge.event.BridgeEventBatchRequest
+import io.github.hvtklab.heroai.contract.bridge.event.DayTickEvent
+import io.github.hvtklab.heroai.contract.bridge.event.HeroSnapshot
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
 import io.github.hvtklab.heroai.contract.common.CampaignRef
 import io.github.hvtklab.heroai.contract.common.GameDate
@@ -12,8 +14,11 @@ import io.github.hvtklab.heroai.contract.common.HeroRef
 import io.github.hvtklab.heroai.contract.common.id.CityId
 import io.github.hvtklab.heroai.contract.common.id.CommandId
 import io.github.hvtklab.heroai.contract.common.id.HeroId
+import io.github.hvtklab.heroai.contract.common.id.ProvinceId
 import io.github.hvtklab.heroai.contract.common.id.ScenarioId
 import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
+import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
+import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
 import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import java.io.File
@@ -48,6 +53,13 @@ class EventToCommandFlowTest {
                 pendingCommandDao = db.pendingCommandDao(),
                 battleBondProcessor = BattleBondProcessor(
                     random = Random(99),
+                    nextCommandId = { CommandId("cmd-${++cmdSeq}") },
+                ),
+                dailySocialProcessor = DailySocialProcessor(
+                    random = Random(99),
+                    nextCommandId = { CommandId("cmd-${++cmdSeq}") },
+                ),
+                monthlyDecayProcessor = MonthlyDecayProcessor(
                     nextCommandId = { CommandId("cmd-${++cmdSeq}") },
                 ),
                 transactionRunner = tx,
@@ -150,6 +162,26 @@ class EventToCommandFlowTest {
             assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isEmpty())
             assertEquals(1, db.socialPairDao().findActiveByCampaign(sync1.campaignKey.value).size)
             assertEquals(6L, db.memoryDao().countActiveByCampaign(sync1.campaignKey.value))
+
+            // DayTick +7 days triggers weekly province social interaction
+            val prov = ProvinceId("prov_yan")
+            val dayTickAck = eventService.ingest(
+                BridgeEventBatchRequest(
+                    campaignKey = sync1.campaignKey,
+                    events = listOf(
+                        DayTickEvent(
+                            date = GameDate(190, 6, 8),
+                            heroes = listOf(
+                                HeroSnapshot(heroId = HeroId("hero_caocao"), name = "Cao Cao", provinceId = prov),
+                                HeroSnapshot(heroId = HeroId("hero_xiahou"), name = "Xiahou Dun", provinceId = prov),
+                            ),
+                        ),
+                    ),
+                ),
+            ) as EventIngestionResult.Accepted
+            assertEquals(1, dayTickAck.processedEvents)
+            assertTrue(dayTickAck.queuedCommands >= 1)
+            assertTrue(commandQueueService.poll(sync1.campaignKey).commands.isNotEmpty())
         } finally {
             db.close()
             tempDir.deleteRecursively()
