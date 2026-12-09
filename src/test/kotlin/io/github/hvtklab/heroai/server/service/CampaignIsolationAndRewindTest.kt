@@ -56,16 +56,16 @@ class CampaignIsolationAndRewindTest {
                 MemoryEntity(
                     campaignKey = caoSync.campaignKey.value,
                     gameDay = pastDate.gameDay,
-                    source = MemorySource.GAME_NATIVE.name,
-                    category = MemoryCategory.SOCIAL.name,
+                    source = MemorySource.GAME_NATIVE,
+                    category = MemoryCategory.SOCIAL,
                     cityId = "city_chenliu",
                     content = "Drank wine with Xiahou Dun at Chenliu tavern",
                 ),
             )
             memoryDao.insertParticipants(
                 listOf(
-                    MemoryParticipantEntity(pastId, "hero_caocao", ParticipantRole.PRIMARY.name),
-                    MemoryParticipantEntity(pastId, "hero_xiahou", ParticipantRole.PARTICIPANT.name),
+                    MemoryParticipantEntity(pastId, "hero_caocao", ParticipantRole.PRIMARY),
+                    MemoryParticipantEntity(pastId, "hero_xiahou", ParticipantRole.PARTICIPANT),
                 ),
             )
 
@@ -73,16 +73,16 @@ class CampaignIsolationAndRewindTest {
                 MemoryEntity(
                     campaignKey = caoSync.campaignKey.value,
                     gameDay = futureDate.gameDay,
-                    source = MemorySource.LLM_GENERATED.name,
-                    category = MemoryCategory.POLITICS.name,
+                    source = MemorySource.LLM_GENERATED,
+                    category = MemoryCategory.POLITICS,
                     cityId = "city_chenliu",
                     content = "Xun Yu advised securing Chenliu granaries",
                 ),
             )
             memoryDao.insertParticipants(
                 listOf(
-                    MemoryParticipantEntity(futureId, "hero_xunyu", ParticipantRole.PRIMARY.name),
-                    MemoryParticipantEntity(futureId, "hero_caocao", ParticipantRole.PARTICIPANT.name),
+                    MemoryParticipantEntity(futureId, "hero_xunyu", ParticipantRole.PRIMARY),
+                    MemoryParticipantEntity(futureId, "hero_caocao", ParticipantRole.PARTICIPANT),
                 ),
             )
 
@@ -90,16 +90,16 @@ class CampaignIsolationAndRewindTest {
                 MemoryEntity(
                     campaignKey = liuSync.campaignKey.value,
                     gameDay = futureDate.gameDay,
-                    source = MemorySource.MOD_SIMULATION.name,
-                    category = MemoryCategory.MILESTONE.name,
+                    source = MemorySource.MOD_SIMULATION,
+                    category = MemoryCategory.MILESTONE,
                     cityId = "city_chenliu",
                     content = "Sworn brotherhood feast at Chenliu",
                 ),
             )
             memoryDao.insertParticipants(
                 listOf(
-                    MemoryParticipantEntity(liuId, "hero_liubei", ParticipantRole.PRIMARY.name),
-                    MemoryParticipantEntity(liuId, "hero_guanyu", ParticipantRole.PARTICIPANT.name),
+                    MemoryParticipantEntity(liuId, "hero_liubei", ParticipantRole.PRIMARY),
+                    MemoryParticipantEntity(liuId, "hero_guanyu", ParticipantRole.PARTICIPANT),
                 ),
             )
 
@@ -120,6 +120,8 @@ class CampaignIsolationAndRewindTest {
             val caoActive = memoryDao.findActiveByCampaign(caoSync.campaignKey.value)
             assertEquals(1, caoActive.size)
             assertEquals(pastDate.gameDay, caoActive.single().gameDay)
+            assertEquals(MemorySource.GAME_NATIVE, caoActive.single().source)
+            assertEquals(MemoryCategory.SOCIAL, caoActive.single().category)
             assertEquals(1L, memoryDao.countActiveByCampaign(caoSync.campaignKey.value))
             assertEquals(1, memoryDao.findActiveByHero(caoSync.campaignKey.value, "hero_caocao").size)
             assertEquals(0, memoryDao.findActiveByHero(caoSync.campaignKey.value, "hero_xunyu").size)

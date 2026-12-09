@@ -4,6 +4,8 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
+import io.github.hvtklab.heroai.server.domain.memory.MemorySource
 
 @Entity(
     tableName = "memories",
@@ -18,8 +20,8 @@ data class MemoryEntity(
     val campaignKey: String,
     @ColumnInfo(name = "game_day")
     val gameDay: Int,
-    val source: String,
-    val category: String,
+    val source: MemorySource,
+    val category: MemoryCategory,
     @ColumnInfo(name = "city_id")
     val cityId: String? = null,
     val content: String,

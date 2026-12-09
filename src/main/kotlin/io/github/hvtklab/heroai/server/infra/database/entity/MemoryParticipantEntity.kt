@@ -4,6 +4,7 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
+import io.github.hvtklab.heroai.server.domain.memory.ParticipantRole
 
 @Entity(
     tableName = "memory_participants",
@@ -25,5 +26,5 @@ data class MemoryParticipantEntity(
     val memoryId: Long,
     @ColumnInfo(name = "hero_id")
     val heroId: String,
-    val role: String,
+    val role: ParticipantRole,
 )
