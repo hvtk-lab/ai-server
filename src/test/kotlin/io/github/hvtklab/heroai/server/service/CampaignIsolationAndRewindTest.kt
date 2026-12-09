@@ -1,4 +1,4 @@
-package io.github.hvtklab.heroai.server.campaign
+package io.github.hvtklab.heroai.server.service
 
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
 import io.github.hvtklab.heroai.contract.common.CampaignRef
@@ -6,8 +6,8 @@ import io.github.hvtklab.heroai.contract.common.GameDate
 import io.github.hvtklab.heroai.contract.common.HeroRef
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.contract.common.id.ScenarioId
-import io.github.hvtklab.heroai.server.db.MemoryEntity
-import io.github.hvtklab.heroai.server.db.openHeroAiDatabase
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
+import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -72,7 +72,6 @@ class CampaignIsolationAndRewindTest {
                 ),
             )
 
-            // Rewind Cao Cao to month 4 day 1 -> June 1 memory is soft-reverted, Liu Bei untouched
             val rewindDate = GameDate(190, 4, 1)
             val rewindResult = service.syncSession(
                 SessionSyncRequest(

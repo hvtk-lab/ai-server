@@ -1,4 +1,4 @@
-package io.github.hvtklab.heroai.server
+package io.github.hvtklab.heroai.server.api.route
 
 import io.github.hvtklab.heroai.contract.ContractJson
 import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
@@ -9,8 +9,9 @@ import io.github.hvtklab.heroai.contract.common.HeroRef
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.contract.common.id.ScenarioId
 import io.github.hvtklab.heroai.contract.dashboard.ServerStatusDto
-import io.github.hvtklab.heroai.server.campaign.SessionService
-import io.github.hvtklab.heroai.server.db.openHeroAiDatabase
+import io.github.hvtklab.heroai.server.api.config.heroAiModule
+import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
+import io.github.hvtklab.heroai.server.service.SessionService
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody

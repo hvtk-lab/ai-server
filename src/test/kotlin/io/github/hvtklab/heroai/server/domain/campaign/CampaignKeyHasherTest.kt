@@ -1,4 +1,4 @@
-package io.github.hvtklab.heroai.server.campaign
+package io.github.hvtklab.heroai.server.domain.campaign
 
 import io.github.hvtklab.heroai.contract.common.CampaignRef
 import io.github.hvtklab.heroai.contract.common.id.HeroId

@@ -1,8 +1,9 @@
-package io.github.hvtklab.heroai.server.db
+package io.github.hvtklab.heroai.server.infra.database.dao
 
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
 
 @Dao
 interface MemoryDao {

@@ -1,4 +1,4 @@
-package io.github.hvtklab.heroai.server.db
+package io.github.hvtklab.heroai.server.infra.database.entity
 
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity

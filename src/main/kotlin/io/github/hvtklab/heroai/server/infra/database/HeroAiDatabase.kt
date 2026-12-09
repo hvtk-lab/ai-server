@@ -1,9 +1,14 @@
-package io.github.hvtklab.heroai.server.db
+package io.github.hvtklab.heroai.server.infra.database
 
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
+import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
+import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryFtsEntity
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 

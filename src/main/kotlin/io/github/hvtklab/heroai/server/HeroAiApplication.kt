@@ -1,7 +1,8 @@
 package io.github.hvtklab.heroai.server
 
-import io.github.hvtklab.heroai.server.campaign.SessionService
-import io.github.hvtklab.heroai.server.db.openHeroAiDatabase
+import io.github.hvtklab.heroai.server.api.config.heroAiModule
+import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
+import io.github.hvtklab.heroai.server.service.SessionService
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import java.io.File

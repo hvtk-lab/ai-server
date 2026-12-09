@@ -1,4 +1,4 @@
-package io.github.hvtklab.heroai.server.campaign
+package io.github.hvtklab.heroai.server.service
 
 import androidx.room3.immediateTransaction
 import androidx.room3.useWriterConnection
@@ -10,8 +10,9 @@ import io.github.hvtklab.heroai.contract.common.id.CampaignKey
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.contract.common.id.ScenarioId
 import io.github.hvtklab.heroai.contract.dashboard.ServerStatusDto
-import io.github.hvtklab.heroai.server.db.CampaignEntity
-import io.github.hvtklab.heroai.server.db.HeroAiDatabase
+import io.github.hvtklab.heroai.server.domain.campaign.CampaignKeyHasher
+import io.github.hvtklab.heroai.server.infra.database.HeroAiDatabase
+import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
 import java.util.concurrent.atomic.AtomicReference
 
 class SessionService(

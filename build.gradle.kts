@@ -15,7 +15,7 @@ kotlin {
 }
 
 application {
-    mainClass.set("io.github.hvtklab.heroai.server.ApplicationKt")
+    mainClass.set("io.github.hvtklab.heroai.server.HeroAiApplicationKt")
     applicationDefaultJvmArgs = listOf("-Xmx128m")
 }
 
