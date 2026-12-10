@@ -10,4 +10,5 @@ data class Relationship(
     val metrics: RelationMetrics = RelationMetrics(),
     val compatibility: DynamicCompatibility = DynamicCompatibility(),
     val lastInteractionDay: Int = 0,
+    val cooldownUntilMonthIndex: Int = 0,
 )

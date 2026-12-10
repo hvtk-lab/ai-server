@@ -31,4 +31,6 @@ data class CampaignEntity(
     val lastSocialGameDay: Int = 0,
     @ColumnInfo(name = "last_decay_month_index")
     val lastDecayMonthIndex: Int = 0,
+    @ColumnInfo(name = "historical_seeded")
+    val historicalSeeded: Boolean = false,
 )

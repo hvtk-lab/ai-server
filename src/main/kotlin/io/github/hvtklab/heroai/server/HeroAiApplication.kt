@@ -33,6 +33,7 @@ fun main(args: Array<String>) {
         relationshipDao = database.relationshipDao(),
         pendingCommandDao = database.pendingCommandDao(),
         transactionRunner = transactionRunner,
+        pendingChoiceDao = database.pendingChoiceDao(),
     )
     val eventIngestionService = EventIngestionService(
         campaignDao = database.campaignDao(),
@@ -43,6 +44,7 @@ fun main(args: Array<String>) {
         dailySocialProcessor = DailySocialProcessor(),
         monthlyDecayProcessor = MonthlyDecayProcessor(),
         transactionRunner = transactionRunner,
+        pendingChoiceDao = database.pendingChoiceDao(),
     )
     val commandQueueService = CommandQueueService(
         pendingCommandDao = database.pendingCommandDao(),

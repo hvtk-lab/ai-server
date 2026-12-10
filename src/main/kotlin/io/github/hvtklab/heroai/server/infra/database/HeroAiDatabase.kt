@@ -6,12 +6,14 @@ import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
+import io.github.hvtklab.heroai.server.infra.database.dao.PendingChoiceDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
 import io.github.hvtklab.heroai.server.infra.database.dao.RelationshipDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryFtsEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.PendingChoiceEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.PendingCommandEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.RelationshipEntity
 import java.io.File
@@ -25,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
         MemoryFtsEntity::class,
         RelationshipEntity::class,
         PendingCommandEntity::class,
+        PendingChoiceEntity::class,
     ],
     version = 1,
     exportSchema = false,
@@ -34,6 +37,7 @@ abstract class HeroAiDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun relationshipDao(): RelationshipDao
     abstract fun pendingCommandDao(): PendingCommandDao
+    abstract fun pendingChoiceDao(): PendingChoiceDao
 }
 
 fun openHeroAiDatabase(dbPath: String): HeroAiDatabase {

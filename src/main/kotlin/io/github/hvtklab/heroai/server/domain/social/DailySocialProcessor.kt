@@ -208,13 +208,16 @@ class DailySocialProcessor(
             favor = updatedFavor,
         )
         val updatedCompat = relationship.compatibility.addSocial(ARGUE_SOCIAL_COMPAT_DELTA)
-        val updated = relationship.copy(
-            metrics = updatedMetrics,
-            compatibility = updatedCompat,
-            lastInteractionDay = gameDay,
+        val updated = FriendshipStageUpdater.updateStage(
+            relationship.copy(
+                metrics = updatedMetrics,
+                compatibility = updatedCompat,
+                lastInteractionDay = gameDay,
+            ),
         )
 
         val commands = mutableListOf<ServerCommand>()
+        FriendshipStageUpdater.transitionCommand(relationship, updated, nextCommandId)?.let { commands += it }
         if (involvesPlayer) {
             if (appliedFavorDelta != 0) {
                 commands += AdjustRelationMetricsCommand(
@@ -278,13 +281,16 @@ class DailySocialProcessor(
         } else {
             relationship.compatibility
         }
-        val updated = relationship.copy(
-            metrics = updatedMetrics,
-            compatibility = updatedCompat,
-            lastInteractionDay = gameDay,
+        val updated = FriendshipStageUpdater.updateStage(
+            relationship.copy(
+                metrics = updatedMetrics,
+                compatibility = updatedCompat,
+                lastInteractionDay = gameDay,
+            ),
         )
 
         val commands = mutableListOf<ServerCommand>()
+        FriendshipStageUpdater.transitionCommand(relationship, updated, nextCommandId)?.let { commands += it }
         if (involvesPlayer) {
             commands += AdjustRelationMetricsCommand(
                 commandId = nextCommandId(),
