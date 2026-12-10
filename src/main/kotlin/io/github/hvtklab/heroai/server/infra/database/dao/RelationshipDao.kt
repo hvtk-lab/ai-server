@@ -48,9 +48,10 @@ interface RelationshipDao {
             "AND r.hero_b_id = latest.hero_b_id " +
             "AND r.game_day = latest.max_game_day " +
             "AND r.is_reverted = 0 " +
-            "ORDER BY (r.favor + r.respect + r.gratitude + r.approval) DESC, r.hero_a_id ASC, r.hero_b_id ASC",
+            "ORDER BY (r.favor + r.respect + r.gratitude + r.approval) DESC, r.hero_a_id ASC, r.hero_b_id ASC " +
+            "LIMIT :limit",
     )
-    suspend fun findActiveByCampaign(campaignKey: String): List<RelationshipEntity>
+    suspend fun findActiveByCampaign(campaignKey: String, limit: Int = -1): List<RelationshipEntity>
 
     /**
      * Soft-reverts all active snapshots strictly after [cutoffGameDay].

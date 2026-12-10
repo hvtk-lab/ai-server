@@ -9,6 +9,7 @@ import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import io.github.hvtklab.heroai.server.service.CommandQueueService
 import io.github.hvtklab.heroai.server.service.EventIngestionService
 import io.github.hvtklab.heroai.server.service.SessionService
+import io.github.hvtklab.heroai.server.service.SocialOverviewService
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import java.io.File
@@ -18,6 +19,7 @@ private const val DEFAULT_PORT = 18420
 fun main(args: Array<String>) {
     val port = parseArg(args, "--port")?.toIntOrNull() ?: DEFAULT_PORT
     val dbPath = parseArg(args, "--db") ?: defaultDbPath()
+    val dashboardDirectory = parseArg(args, "--dashboard-dir")?.let(::File)
 
     val database = openHeroAiDatabase(dbPath)
     Runtime.getRuntime().addShutdownHook(
@@ -54,11 +56,16 @@ fun main(args: Array<String>) {
         bridgeSessionDao = database.bridgeSessionDao(),
         campaignDao = database.campaignDao(),
     )
+    val socialOverviewService = SocialOverviewService(
+        sessionService, database.bridgeSessionDao(), database.relationshipDao(), database.memoryDao(), transactionRunner,
+    )
     embeddedServer(CIO, host = "127.0.0.1", port = port) {
         heroAiModule(
             sessionService = sessionService,
             eventIngestionService = eventIngestionService,
             commandQueueService = commandQueueService,
+            socialOverviewService = socialOverviewService,
+            dashboardDirectory = dashboardDirectory,
         )
     }.start(wait = true)
 }
