@@ -143,6 +143,27 @@ class MajorEventsAndDecisionFlowTest {
             val afterCommands = commandQueueService.poll(sync.campaignKey).commands
             val setRel = afterCommands.filterIsInstance<SetRelationCommand>().single()
             assertEquals(HeroRelationType.SWORN_SIBLING, setRel.relationType)
+
+            // Rewind before the seeding day: historicalSeeded resets so next tick re-seeds native relations
+            sessionService.syncSession(
+                SessionSyncRequest(
+                    campaign = CampaignRef(playerId, ScenarioId("s190"), "Liu Bei", 161),
+                    currentDate = GameDate(190, 1, 10),
+                    playerHero = HeroRef(playerId, "Liu Bei"),
+                ),
+            )
+            eventService.ingest(
+                BridgeEventBatchRequest(
+                    campaignKey = sync.campaignKey,
+                    events = listOf(DayTickEvent(GameDate(190, 1, 11), listOf(liubei, guanyu))),
+                ),
+            )
+            val reseeded = db.relationshipDao().findActivePair(
+                sync.campaignKey.value,
+                HeroPair.of(playerId, guanyu.heroId).heroA.value,
+                HeroPair.of(playerId, guanyu.heroId).heroB.value,
+            )
+            assertEquals(HeroRelationType.SWORN_SIBLING, reseeded?.relationType)
         } finally {
             db.close()
             tempDir.deleteRecursively()
