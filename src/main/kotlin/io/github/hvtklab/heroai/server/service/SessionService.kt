@@ -10,11 +10,13 @@ import io.github.hvtklab.heroai.contract.common.id.ScenarioId
 import io.github.hvtklab.heroai.contract.dashboard.ServerStatusDto
 import io.github.hvtklab.heroai.server.domain.campaign.CampaignKeyHasher
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
+import io.github.hvtklab.heroai.server.infra.database.dao.BridgeSessionDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingChoiceDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
 import io.github.hvtklab.heroai.server.infra.database.dao.RelationshipDao
 import io.github.hvtklab.heroai.server.infra.database.entity.CampaignEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.BridgeSessionEntity
 import java.util.concurrent.atomic.AtomicReference
 
 class SessionService(
@@ -25,6 +27,7 @@ class SessionService(
     private val transactionRunner: TransactionRunner,
     private val serverVersion: String = "0.1.0",
     private val pendingChoiceDao: PendingChoiceDao? = null,
+    private val bridgeSessionDao: BridgeSessionDao? = null,
 ) {
     private val activeCampaignKey = AtomicReference<CampaignKey?>(null)
 
@@ -38,14 +41,22 @@ class SessionService(
         val key = CampaignKeyHasher.hash(request.campaign)
         val incomingDay = request.currentDate.gameDay
         val incomingMonthIndex = request.currentDate.inWholeMonths
-        var rewoundFromDay: Int? = null
-
-        transactionRunner.inTransaction {
+        val epoch = request.sessionEpoch
+        val response = transactionRunner.inTransaction {
+            if (epoch != null) {
+                val active = bridgeSessionDao?.active()
+                if (epoch <= 0) throw BridgeSessionConflict("invalid_epoch")
+                if (active != null && epoch <= active.epoch) {
+                    if (epoch == active.epoch && key.value == active.campaignKey) {
+                        return@inTransaction SessionSyncResponse(key, active.rewoundFromDay, active.serverVersion, epoch)
+                    }
+                    throw BridgeSessionConflict("stale_session", active.epoch)
+                }
+            }
             val existing = campaignDao.findByKey(key.value)
-
-            val isRewind = existing != null && incomingDay < existing.lastSeenGameDay
-            if (isRewind) {
-                rewoundFromDay = existing.lastSeenGameDay
+            val rewoundFromDay = existing?.lastSeenGameDay?.takeIf { incomingDay < it }
+            val isRewind = rewoundFromDay != null
+            if (rewoundFromDay != null) {
                 memoryDao.markRevertedAfter(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
@@ -62,6 +73,8 @@ class SessionService(
                     campaignKey = key.value,
                     cutoffGameDay = incomingDay,
                 )
+                pendingCommandDao.reopenAppliedAfter(key.value, incomingDay)
+                pendingChoiceDao?.reopenResolvedAfter(key.value, incomingDay)
             }
 
             val nextSocialGameDay = when {
@@ -92,18 +105,24 @@ class SessionService(
                     historicalSeeded = if (isRewind) false else (existing?.historicalSeeded ?: false),
                 ),
             )
+            if (epoch != null) {
+                val dao = bridgeSessionDao ?: throw BridgeSessionConflict("session_required")
+                dao.upsert(BridgeSessionEntity(
+                    epoch = epoch,
+                    campaignKey = key.value,
+                    rewoundFromDay = rewoundFromDay,
+                    serverVersion = serverVersion,
+                ))
+            }
+            SessionSyncResponse(key, rewoundFromDay, serverVersion, epoch)
         }
-
-        activeCampaignKey.set(key)
-        return SessionSyncResponse(
-            campaignKey = key,
-            rewoundFromDay = rewoundFromDay,
-            serverVersion = serverVersion,
-        )
+        activeCampaignKey.set(if (epoch == null) key else null)
+        return response
     }
 
     suspend fun getServerStatus(): ServerStatusDto {
-        val key = activeCampaignKey.get() ?: return ServerStatusDto(online = true)
+        val key = activeCampaignKey.get() ?: bridgeSessionDao?.active()?.campaignKey?.let(::CampaignKey)
+            ?: return ServerStatusDto(online = true)
         val campaign = campaignDao.findByKey(key.value)
             ?: return ServerStatusDto(online = true, activeCampaignKey = key)
         val activeMemories = memoryDao.countActiveByCampaign(key.value)

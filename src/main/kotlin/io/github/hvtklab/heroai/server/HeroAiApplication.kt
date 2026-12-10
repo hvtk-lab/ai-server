@@ -34,6 +34,7 @@ fun main(args: Array<String>) {
         pendingCommandDao = database.pendingCommandDao(),
         transactionRunner = transactionRunner,
         pendingChoiceDao = database.pendingChoiceDao(),
+        bridgeSessionDao = database.bridgeSessionDao(),
     )
     val eventIngestionService = EventIngestionService(
         campaignDao = database.campaignDao(),
@@ -45,10 +46,13 @@ fun main(args: Array<String>) {
         monthlyDecayProcessor = MonthlyDecayProcessor(),
         transactionRunner = transactionRunner,
         pendingChoiceDao = database.pendingChoiceDao(),
+        bridgeSessionDao = database.bridgeSessionDao(),
     )
     val commandQueueService = CommandQueueService(
         pendingCommandDao = database.pendingCommandDao(),
         transactionRunner = transactionRunner,
+        bridgeSessionDao = database.bridgeSessionDao(),
+        campaignDao = database.campaignDao(),
     )
     embeddedServer(CIO, host = "127.0.0.1", port = port) {
         heroAiModule(

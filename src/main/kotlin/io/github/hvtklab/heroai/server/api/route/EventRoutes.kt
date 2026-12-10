@@ -13,6 +13,7 @@ import io.ktor.server.routing.post
 fun Route.eventRoutes(eventIngestionService: EventIngestionService) {
     post("/api/v1/events/batch") {
         val request = call.receive<BridgeEventBatchRequest>()
+        call.bridgeRoute {
         when (val result = eventIngestionService.ingest(request)) {
             is EventIngestionResult.Accepted -> call.respond(
                 HttpStatusCode.Accepted,
@@ -27,6 +28,7 @@ fun Route.eventRoutes(eventIngestionService: EventIngestionService) {
                 HttpStatusCode.NotFound,
                 mapOf("error" to "unknown_campaign"),
             )
+        }
         }
     }
 }

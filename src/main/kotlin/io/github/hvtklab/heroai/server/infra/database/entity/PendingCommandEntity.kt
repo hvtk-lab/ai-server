@@ -25,4 +25,6 @@ data class PendingCommandEntity(
     val acked: Boolean = false,
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,
+    @ColumnInfo(name = "applied_game_day")
+    val appliedGameDay: Int? = null,
 )

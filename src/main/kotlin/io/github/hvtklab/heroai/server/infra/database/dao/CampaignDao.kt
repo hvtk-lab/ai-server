@@ -12,4 +12,11 @@ interface CampaignDao {
 
     @Upsert
     suspend fun upsert(campaign: CampaignEntity)
+
+    @Query(
+        "UPDATE campaigns SET last_seen_game_day = :gameDay, last_seen_year = (:gameDay - 1) / 372, " +
+            "last_seen_month = ((:gameDay - 1) % 372) / 31 + 1, last_seen_day = (:gameDay - 1) % 31 + 1 " +
+            "WHERE campaign_key = :campaignKey AND last_seen_game_day < :gameDay",
+    )
+    suspend fun advanceGameDay(campaignKey: String, gameDay: Int)
 }
