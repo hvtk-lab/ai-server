@@ -1,0 +1,184 @@
+package io.github.hvtklab.heroai.server.service
+
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import io.github.hvtklab.heroai.contract.ContractJson
+import io.github.hvtklab.heroai.contract.bridge.command.BridgeCommandAckRequest
+import io.github.hvtklab.heroai.contract.bridge.command.PromptPlayerChoiceCommand
+import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
+import io.github.hvtklab.heroai.contract.bridge.event.BridgeEventBatchRequest
+import io.github.hvtklab.heroai.contract.bridge.event.DayTickEvent
+import io.github.hvtklab.heroai.contract.bridge.event.HeroSnapshot
+import io.github.hvtklab.heroai.contract.bridge.event.PlayerDecisionEvent
+import io.github.hvtklab.heroai.contract.bridge.session.SessionSyncRequest
+import io.github.hvtklab.heroai.contract.common.CampaignRef
+import io.github.hvtklab.heroai.contract.common.GameDate
+import io.github.hvtklab.heroai.contract.common.HeroRef
+import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
+import io.github.hvtklab.heroai.contract.common.id.CommandId
+import io.github.hvtklab.heroai.contract.common.id.HeroId
+import io.github.hvtklab.heroai.contract.common.id.ScenarioId
+import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
+import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
+import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
+import io.github.hvtklab.heroai.server.domain.social.PendingChoiceContext
+import io.github.hvtklab.heroai.server.domain.social.ProposalKind
+import io.github.hvtklab.heroai.server.infra.database.HeroAiDatabase
+import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
+import io.github.hvtklab.heroai.server.infra.database.entity.PendingChoiceEntity
+import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+
+class BridgeTimelineTest {
+    private val hero = HeroId("player")
+    private val partner = HeroId("partner")
+    private val start = GameDate(190, 3, 15)
+    private val later = start.copy(day = 19)
+
+    @Test
+    fun durableReceiptsFenceOldTimelinesAndKeepOverviewCampaignScoped() = runTest {
+        val directory = Files.createTempDirectory("bridge-timeline").toFile()
+        val path = directory.resolve("memory.db").absolutePath
+        try {
+            val request = sync(epoch = 100, date = start)
+            val (key, batch) = withDatabase(path) { db ->
+                val services = Services(db)
+                val key = services.session.syncSession(request).campaignKey
+                val batch = BridgeEventBatchRequest(
+                    campaignKey = key,
+                    events = listOf(
+                        DayTickEvent(later, listOf(HeroSnapshot(hero, "Player"), HeroSnapshot(partner, "Partner"))),
+                        BattleEndedEvent(later, cityName = "Xiapi", won = true, participantIds = listOf(hero, partner)),
+                    ),
+                    sessionEpoch = 100,
+                    batchSequence = 1,
+                )
+                val receipt = services.ingestion.ingest(batch)
+                assertEquals(receipt, services.ingestion.ingest(batch))
+                assertEquals(1, db.memoryDao().findActiveByCampaign(key.value).size)
+                key to batch
+            }
+
+            withDatabase(path) { db ->
+                val services = Services(db)
+                assertEquals(key, services.session.syncSession(request).campaignKey)
+                assertEquals(later, services.session.getServerStatus().lastGameDate)
+                val receipt = services.ingestion.ingest(batch) as EventIngestionResult.Accepted
+                assertEquals(2, receipt.processedEvents)
+                val overview = services.overview.overview()
+                assertEquals("Partner", overview.relationships.single().heroA.name)
+                assertEquals(later, overview.recentEvents.single().date)
+
+                services.session.syncSession(sync(epoch = 101, date = start, scenario = "other"))
+                assertEquals("stale_session", assertFailsWith<BridgeSessionConflict> { services.ingestion.ingest(batch) }.reason)
+                assertFailsWith<BridgeSessionConflict> { services.queue.poll(key, 100) }
+                assertFailsWith<BridgeSessionConflict> { services.session.syncSession(request) }
+                assertTrue(services.overview.overview().recentEvents.isEmpty())
+
+                services.session.syncSession(sync(epoch = 102, date = start))
+                assertTrue(services.overview.overview().relationships.isEmpty())
+                assertTrue(services.overview.overview().recentEvents.isEmpty())
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rewindReopensAPromptResolvedAfterTheLoadedDate() = runTest {
+        val directory = Files.createTempDirectory("bridge-choice").toFile()
+        try {
+            withDatabase(directory.resolve("memory.db").absolutePath) { db ->
+                val services = Services(db)
+                val key = services.session.syncSession(sync(1, start)).campaignKey
+                val id = CommandId("prompt")
+                val text = LocalizedText("choice")
+                val prompt = PromptPlayerChoiceCommand(id, text, text, listOf(text, text))
+                services.queue.enqueue(key, start.gameDay, listOf(prompt))
+                val context: PendingChoiceContext = PendingChoiceContext.Proposal(
+                    commandId = id, npcId = partner, npcName = "Partner", kind = ProposalKind.SWORN,
+                    effectivePoints = 1_100, totalCompat = 10,
+                )
+                db.pendingChoiceDao().upsertAll(listOf(PendingChoiceEntity(
+                    campaignKey = key.value, commandId = id.value, gameDay = start.gameDay,
+                    payloadJson = ContractJson.encodeToString(context),
+                )))
+                val decision = BridgeEventBatchRequest(
+                    campaignKey = key, events = listOf(PlayerDecisionEvent(id, 0, later)), sessionEpoch = 1, batchSequence = 1,
+                )
+                services.ingestion.ingest(decision)
+                assertEquals(later, services.session.getServerStatus().lastGameDate)
+                assertTrue(services.queue.poll(key, 1).commands.none { it.commandId == id })
+                assertEquals(0, services.queue.ack(BridgeCommandAckRequest(
+                    campaignKey = key, commandIds = listOf(id), sessionEpoch = 1, appliedGameDay = later.gameDay,
+                )))
+
+                assertEquals(later.gameDay, services.session.syncSession(sync(2, start)).rewoundFromDay)
+                assertEquals(prompt, services.queue.poll(key, 2).commands.single())
+                assertNotNull(db.pendingChoiceDao().findUnresolvedByCommandId(key.value, id.value))
+                assertTrue(services.overview.overview().recentEvents.isEmpty())
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun migrationPreservesCampaignsFromThePreviousSchema() = runTest {
+        val directory = Files.createTempDirectory("bridge-migration").toFile()
+        val path = directory.resolve("memory.db").absolutePath
+        try {
+            val key = withDatabase(path) { db -> Services(db).session.syncSession(sync(1, start)).campaignKey }
+            BundledSQLiteDriver().open(path).use { connection ->
+                connection.execSQL("DROP TABLE bridge_session")
+                connection.execSQL("ALTER TABLE pending_commands DROP COLUMN applied_game_day")
+                connection.execSQL("ALTER TABLE pending_choices DROP COLUMN resolved_game_day")
+                connection.execSQL("PRAGMA user_version = 1")
+            }
+            withDatabase(path) { db ->
+                assertNotNull(db.campaignDao().findByKey(key.value))
+                assertEquals(key, Services(db).session.syncSession(sync(2, start)).campaignKey)
+                assertEquals(2L, db.bridgeSessionDao().active()?.epoch)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun sync(epoch: Long, date: GameDate, scenario: String = "first") = SessionSyncRequest(
+        campaign = CampaignRef(hero, ScenarioId(scenario), "Player", 157),
+        currentDate = date,
+        playerHero = HeroRef(hero, "Player"),
+        sessionEpoch = epoch,
+    )
+
+    private inline fun <T> withDatabase(path: String, block: (HeroAiDatabase) -> T): T {
+        val database = openHeroAiDatabase(path)
+        try {
+            return block(database)
+        } finally {
+            database.close()
+        }
+    }
+
+    private class Services(db: HeroAiDatabase) {
+        private val tx = RoomTransactionRunner(db)
+        val session = SessionService(
+            db.campaignDao(), db.memoryDao(), db.relationshipDao(), db.pendingCommandDao(), tx,
+            pendingChoiceDao = db.pendingChoiceDao(), bridgeSessionDao = db.bridgeSessionDao(),
+        )
+        val ingestion = EventIngestionService(
+            db.campaignDao(), db.memoryDao(), db.relationshipDao(), db.pendingCommandDao(),
+            BattleBondProcessor(), DailySocialProcessor(), MonthlyDecayProcessor(), tx,
+            pendingChoiceDao = db.pendingChoiceDao(), bridgeSessionDao = db.bridgeSessionDao(),
+        )
+        val queue = CommandQueueService(db.pendingCommandDao(), tx, db.bridgeSessionDao(), db.campaignDao())
+        val overview = SocialOverviewService(session, db.bridgeSessionDao(), db.relationshipDao(), db.memoryDao(), tx)
+    }
+}

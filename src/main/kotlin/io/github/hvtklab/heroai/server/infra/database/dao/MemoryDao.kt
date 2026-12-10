@@ -33,6 +33,13 @@ interface MemoryDao {
     )
     suspend fun findActiveByCampaign(campaignKey: String): List<MemoryEntity>
 
+    @Query(
+        "SELECT * FROM memories WHERE campaign_key = :campaignKey AND is_reverted = 0 " +
+            "AND category IN ('SOCIAL', 'BATTLE', 'ROMANCE', 'MILESTONE', 'CONFLICT') " +
+            "ORDER BY game_day DESC, id DESC LIMIT :limit",
+    )
+    suspend fun findRecentSocial(campaignKey: String, limit: Int): List<MemoryEntity>
+
     /**
      * Complexity: Time `O(log P + K_h log K_h)`, Space `O(K_h)` joining `memory_participants` for [heroId].
      */
