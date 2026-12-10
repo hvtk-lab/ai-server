@@ -123,4 +123,113 @@ class PlayerDecisionProcessorTest {
         assertEquals(700, suitorCrushLost.metrics.favor)
         assertEquals(2012, suitorCrushLost.cooldownUntilMonthIndex)
     }
+
+    @Test
+    fun emitsSetRelationOnStageTransitionRejectsInvalidChoiceAndEnforcesSwornCapWhileAllowingPolygamy() {
+        var seq = 0
+        val processor = PlayerDecisionProcessor(
+            random = Random(1),
+            nextCommandId = { CommandId("cmd-${++seq}") },
+        )
+        val player = HeroId("hero_player")
+        val suitor = HeroId("hero_lubu")
+        val crush = HeroId("hero_diaochan")
+
+        // Blessing pushes player-crush from 550 (FRIEND) -> 640 (CLOSE_FRIEND) and must emit SetRelationCommand
+        val rivalCtx = PendingChoiceContext.LoveRival(
+            commandId = CommandId("cmd_rival"),
+            suitorId = suitor,
+            suitorName = "Lu Bu",
+            crushId = crush,
+            crushName = "Diao Chan",
+            isMarriage = false,
+            pairPoints = 850,
+            totalCompat = 18,
+            contestMode = RivalContestMode.DUEL,
+            contestModeLabel = "Duel",
+            playerContestScore = 800,
+            suitorContestScore = 600,
+            playerBaseCompat = 20,
+            playerCrushFavor = 550,
+        )
+        val blessed = processor.process(
+            context = rivalCtx,
+            choiceIndex = 2,
+            playerHeroId = player,
+            relationships = mapOf(
+                HeroPair.of(player, crush) to Relationship(
+                    pair = HeroPair.of(player, crush),
+                    type = HeroRelationType.FRIEND,
+                    metrics = RelationMetrics(favor = 550),
+                ),
+            ),
+            gameDay = 1000,
+            monthIndex = 2000,
+        )
+        assertTrue(
+            blessed.commands.filterIsInstance<SetRelationCommand>().any {
+                it.pair == HeroPair.of(player, crush) && it.relationType == HeroRelationType.CLOSE_FRIEND
+            },
+        )
+
+        // Out-of-bounds choiceIndex is ignored safely
+        val invalid = processor.process(
+            context = rivalCtx,
+            choiceIndex = 99,
+            playerHeroId = player,
+            relationships = emptyMap(),
+            gameDay = 1000,
+            monthIndex = 2000,
+        )
+        assertTrue(invalid.updatedRelationships.isEmpty())
+        assertTrue(invalid.commands.isEmpty())
+
+        // Sworn cap re-validation prevents exceeding 3 sworn siblings on delayed accept
+        val swornCtx = PendingChoiceContext.Proposal(
+            commandId = CommandId("cmd_sworn"),
+            kind = ProposalKind.SWORN,
+            npcId = HeroId("hero_npc4"),
+            npcName = "NPC 4",
+            effectivePoints = 1200,
+            totalCompat = 20,
+        )
+        val alreadyThreeSworn = mapOf(
+            HeroPair.of(player, HeroId("s1")) to Relationship(HeroPair.of(player, HeroId("s1")), HeroRelationType.SWORN_SIBLING),
+            HeroPair.of(player, HeroId("s2")) to Relationship(HeroPair.of(player, HeroId("s2")), HeroRelationType.SWORN_SIBLING),
+            HeroPair.of(player, HeroId("s3")) to Relationship(HeroPair.of(player, HeroId("s3")), HeroRelationType.SWORN_SIBLING),
+        )
+        val blockedSworn = processor.process(
+            context = swornCtx,
+            choiceIndex = 0,
+            playerHeroId = player,
+            relationships = alreadyThreeSworn,
+            gameDay = 1000,
+            monthIndex = 2000,
+        )
+        assertTrue(blockedSworn.updatedRelationships.isEmpty())
+
+        // Player polygamy is allowed: accepting a second marriage proposal succeeds
+        val marryCtx = PendingChoiceContext.Proposal(
+            commandId = CommandId("cmd_marry"),
+            kind = ProposalKind.MARRY,
+            npcId = HeroId("hero_wife2"),
+            npcName = "Wife 2",
+            effectivePoints = 1200,
+            totalCompat = 24,
+        )
+        val acceptedSecondSpouse = processor.process(
+            context = marryCtx,
+            choiceIndex = 0,
+            playerHeroId = player,
+            relationships = mapOf(
+                HeroPair.of(player, HeroId("hero_wife1")) to Relationship(
+                    pair = HeroPair.of(player, HeroId("hero_wife1")),
+                    type = HeroRelationType.SPOUSE,
+                ),
+            ),
+            gameDay = 1000,
+            monthIndex = 2000,
+        )
+        assertEquals(HeroRelationType.SPOUSE, acceptedSecondSpouse.updatedRelationships.single().type)
+    }
 }

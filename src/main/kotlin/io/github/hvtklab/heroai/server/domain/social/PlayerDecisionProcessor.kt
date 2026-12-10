@@ -36,23 +36,35 @@ class PlayerDecisionProcessor(
         gameDay: Int,
         monthIndex: Int,
     ): PlayerDecisionResult = when (context) {
-        is PendingChoiceContext.Proposal -> resolveProposal(
-            context = context,
-            accepted = choiceIndex == 0,
-            playerHeroId = playerHeroId,
-            relationships = relationships,
-            gameDay = gameDay,
-            monthIndex = monthIndex,
-        )
+        is PendingChoiceContext.Proposal -> {
+            if (choiceIndex !in 0..1) {
+                PlayerDecisionResult()
+            } else {
+                resolveProposal(
+                    context = context,
+                    accepted = choiceIndex == 0,
+                    playerHeroId = playerHeroId,
+                    relationships = relationships,
+                    gameDay = gameDay,
+                    monthIndex = monthIndex,
+                )
+            }
+        }
 
-        is PendingChoiceContext.LoveRival -> resolveLoveRival(
-            context = context,
-            choiceIndex = choiceIndex,
-            playerHeroId = playerHeroId,
-            relationships = relationships,
-            gameDay = gameDay,
-            monthIndex = monthIndex,
-        )
+        is PendingChoiceContext.LoveRival -> {
+            if (choiceIndex !in 0..2) {
+                PlayerDecisionResult()
+            } else {
+                resolveLoveRival(
+                    context = context,
+                    choiceIndex = choiceIndex,
+                    playerHeroId = playerHeroId,
+                    relationships = relationships,
+                    gameDay = gameDay,
+                    monthIndex = monthIndex,
+                )
+            }
+        }
     }
 
     private fun resolveProposal(
@@ -89,6 +101,10 @@ class PlayerDecisionProcessor(
             ProposalKind.SWORN -> Triple(HeroRelationType.SWORN_SIBLING, SWORN_ACCEPT_FAVOR, MemoryCategory.MILESTONE)
             ProposalKind.MARRY -> Triple(HeroRelationType.SPOUSE, MARRY_ACCEPT_FAVOR, MemoryCategory.ROMANCE)
             ProposalKind.CONFESS -> Triple(HeroRelationType.LOVER, CONFESS_ACCEPT_FAVOR, MemoryCategory.ROMANCE)
+        }
+
+        if (!isProposalStillValid(context.kind, existing, playerHeroId, context.npcId, relationships)) {
+            return PlayerDecisionResult()
         }
 
         val basePoints = maxOf(existing.metrics.total, context.effectivePoints)
@@ -175,11 +191,13 @@ class PlayerDecisionProcessor(
                     relationships[playerSuitorPair] ?: Relationship(pair = playerSuitorPair),
                     suitorDelta,
                     gameDay,
+                    commands,
                 )
                 updatedRelationships += applyPlayerDelta(
                     relationships[playerCrushPair] ?: Relationship(pair = playerCrushPair),
                     crushDelta,
                     gameDay,
+                    commands,
                 )
                 commands += AdjustRelationMetricsCommand(nextCommandId(), playerSuitorPair, suitorDelta)
                 commands += AdjustRelationMetricsCommand(nextCommandId(), playerCrushPair, crushDelta)
@@ -217,6 +235,7 @@ class PlayerDecisionProcessor(
                         relationships[playerCrushPair] ?: Relationship(pair = playerCrushPair),
                         crushDelta,
                         gameDay,
+                        commands,
                     )
                     commands += AdjustRelationMetricsCommand(nextCommandId(), playerCrushPair, crushDelta)
                     commands += ShowNotificationCommand(
@@ -263,6 +282,7 @@ class PlayerDecisionProcessor(
                         relationships[playerCrushPair] ?: Relationship(pair = playerCrushPair),
                         crushDelta,
                         gameDay,
+                        commands,
                     )
                     commands += AdjustRelationMetricsCommand(nextCommandId(), playerCrushPair, crushDelta)
                     memories += MajorEventMemory(
@@ -290,16 +310,65 @@ class PlayerDecisionProcessor(
         )
     }
 
+    private fun isProposalStillValid(
+        kind: ProposalKind,
+        existing: Relationship,
+        playerHeroId: HeroId,
+        npcId: HeroId,
+        relationships: Map<HeroPair, Relationship>,
+    ): Boolean = when (kind) {
+        ProposalKind.SWORN -> {
+            if (existing.type == HeroRelationType.SWORN_SIBLING) return false
+            val playerSwornCount = countSwornSiblings(playerHeroId, relationships)
+            val npcSwornCount = countSwornSiblings(npcId, relationships)
+            playerSwornCount < MonthlyMajorEventsProcessor.DEFAULT_MAX_SWORN_SIBLINGS &&
+                npcSwornCount < MonthlyMajorEventsProcessor.DEFAULT_MAX_SWORN_SIBLINGS
+        }
+
+        ProposalKind.CONFESS -> {
+            if (existing.type == HeroRelationType.LOVER || existing.type == HeroRelationType.SPOUSE) return false
+            !npcHasOtherRomancePartner(npcId, playerHeroId, relationships)
+        }
+
+        ProposalKind.MARRY -> {
+            if (existing.type == HeroRelationType.SPOUSE) return false
+            !npcHasOtherRomancePartner(npcId, playerHeroId, relationships)
+        }
+    }
+
+    private fun countSwornSiblings(
+        heroId: HeroId,
+        relationships: Map<HeroPair, Relationship>,
+    ): Int = relationships.values.count { rel ->
+        rel.type == HeroRelationType.SWORN_SIBLING &&
+            (rel.pair.heroA == heroId || rel.pair.heroB == heroId)
+    }
+
+    private fun npcHasOtherRomancePartner(
+        npcId: HeroId,
+        playerHeroId: HeroId,
+        relationships: Map<HeroPair, Relationship>,
+    ): Boolean = relationships.values.any { rel ->
+        (rel.type == HeroRelationType.LOVER || rel.type == HeroRelationType.SPOUSE) &&
+            ((rel.pair.heroA == npcId && rel.pair.heroB != playerHeroId) ||
+                (rel.pair.heroB == npcId && rel.pair.heroA != playerHeroId))
+    }
+
     private fun applyPlayerDelta(
         relationship: Relationship,
         delta: RelationMetrics,
         gameDay: Int,
-    ): Relationship = FriendshipStageUpdater.updateStage(
-        relationship.copy(
-            metrics = relationship.metrics + delta,
-            lastInteractionDay = gameDay,
-        ),
-    )
+        commands: MutableList<ServerCommand>,
+    ): Relationship {
+        val updated = FriendshipStageUpdater.updateStage(
+            relationship.copy(
+                metrics = relationship.metrics + delta,
+                lastInteractionDay = gameDay,
+            ),
+        )
+        FriendshipStageUpdater.transitionCommand(relationship, updated, nextCommandId)?.let { commands += it }
+        return updated
+    }
 
     private fun completeSuitorRomance(
         context: PendingChoiceContext.LoveRival,
