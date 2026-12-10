@@ -199,9 +199,13 @@ class MonthlyMajorEventsProcessor(
             return false
         }
 
-        if (heroA.age != null && heroB.age != null) {
-            if (heroA.age!! < MIN_ROMANCE_AGE || heroB.age!! < MIN_ROMANCE_AGE) return false
-            if (abs(heroA.age!! - heroB.age!!) > MAX_ROMANCE_AGE_GAP) return false
+        if ((heroA.age != null && heroA.age!! < MIN_ROMANCE_AGE) ||
+            (heroB.age != null && heroB.age!! < MIN_ROMANCE_AGE)
+        ) {
+            return false
+        }
+        if (heroA.age != null && heroB.age != null && abs(heroA.age!! - heroB.age!!) > MAX_ROMANCE_AGE_GAP) {
+            return false
         }
 
         val playerPartner = getPlayerNpcPartner(heroA, heroB, playerHeroId)
@@ -244,47 +248,58 @@ class MonthlyMajorEventsProcessor(
         val chance = prob.roundToInt().coerceIn(0, 100)
         if (chance <= 0) return false
 
-        if (!involvesPlayer && playerHero != null && isPlayerSharedCrush(target, playerHero, working)) {
-            val rivalKey = suitor.heroId to target.heroId
+        val rivalAndCrush = when {
+            !involvesPlayer && playerHero != null && isPlayerSharedCrush(target, playerHero, working) ->
+                suitor to target
+
+            !involvesPlayer && playerHero != null && isPlayerSharedCrush(suitor, playerHero, working) ->
+                target to suitor
+
+            else -> null
+        }
+
+        if (rivalAndCrush != null) {
+            val (rival, crush) = rivalAndCrush
+            val rivalKey = rival.heroId to crush.heroId
             if (rivalKey !in pendingRivalPairs) {
-                val contest = evaluateRivalContest(playerHero, suitor, heroes, working)
-                val playerBaseCompat = CompatibilityCalculator.evaluate(playerHero, target).score
-                val playerPair = HeroPair.of(playerHero.heroId, target.heroId)
+                val contest = evaluateRivalContest(playerHero!!, rival, heroes, working)
+                val playerBaseCompat = CompatibilityCalculator.evaluate(playerHero, crush).score
+                val playerPair = HeroPair.of(playerHero.heroId, crush.heroId)
                 val playerCrushFavor = maxOf(
-                    target.nativePlayerMetrics.total,
+                    crush.nativePlayerMetrics.total,
                     working[playerPair]?.metrics?.total ?: 0,
                 )
                 val cmdId = nextCommandId()
-                val cityId = suitor.cityId ?: target.cityId
+                val cityId = rival.cityId ?: crush.cityId
                 val cityName = cityId?.value ?: ""
 
                 commands += PromptPlayerChoiceCommand(
                     commandId = cmdId,
                     title = LocalizedText(
                         templateKey = "social.rival.title",
-                        params = mapOf("crush" to HeroParam(target.heroId, target.name)),
-                        fallbackText = "Love Rival for ${target.name}",
+                        params = mapOf("crush" to HeroParam(crush.heroId, crush.name)),
+                        fallbackText = "Love Rival for ${crush.name}",
                     ),
                     description = LocalizedText(
                         templateKey = "social.rival.body",
                         params = mapOf(
-                            "suitor" to HeroParam(suitor.heroId, suitor.name),
-                            "crush" to HeroParam(target.heroId, target.name),
+                            "suitor" to HeroParam(rival.heroId, rival.name),
+                            "crush" to HeroParam(crush.heroId, crush.name),
                         ),
-                        fallbackText = "${suitor.name} is pursuing ${target.name}. How will you respond?",
+                        fallbackText = "${rival.name} is pursuing ${crush.name}. How will you respond?",
                     ),
                     choices = listOf(
-                        LocalizedText("social.rival.choice.let_decide", fallbackText = "Trust ${target.name}'s heart"),
+                        LocalizedText("social.rival.choice.let_decide", fallbackText = "Trust ${crush.name}'s heart"),
                         LocalizedText("social.rival.choice.contest", fallbackText = "Challenge in ${contest.modeLabel}"),
                         LocalizedText("social.rival.choice.bless", fallbackText = "Bless their union"),
                     ),
                 )
                 pendingChoices += PendingChoiceContext.LoveRival(
                     commandId = cmdId,
-                    suitorId = suitor.heroId,
-                    suitorName = suitor.name,
-                    crushId = target.heroId,
-                    crushName = target.name,
+                    suitorId = rival.heroId,
+                    suitorName = rival.name,
+                    crushId = crush.heroId,
+                    crushName = crush.name,
                     cityId = cityId,
                     cityName = cityName,
                     isMarriage = isMarriageStep,
@@ -381,8 +396,10 @@ class MonthlyMajorEventsProcessor(
         if (relationship.type == HeroRelationType.LOVER) return false
         if (totalCompat < SWORN_MIN_COMPAT) return false
 
-        if (heroA.age != null && heroB.age != null) {
-            if (heroA.age!! < MIN_SWORN_AGE || heroB.age!! < MIN_SWORN_AGE) return false
+        if ((heroA.age != null && heroA.age!! < MIN_SWORN_AGE) ||
+            (heroB.age != null && heroB.age!! < MIN_SWORN_AGE)
+        ) {
+            return false
         }
 
         val playerPartner = getPlayerNpcPartner(heroA, heroB, playerHeroId)
@@ -710,12 +727,20 @@ class MonthlyMajorEventsProcessor(
         hero: HeroSnapshot,
         working: Map<HeroPair, Relationship>,
     ): Int {
-        val nativeCount = hero.nativeRelations.values.count { it == HeroRelationType.SWORN_SIBLING }
-        val organicCount = working.values.count {
-            it.type == HeroRelationType.SWORN_SIBLING &&
-                (it.pair.heroA == hero.heroId || it.pair.heroB == hero.heroId)
+        val swornPartnerIds = hashSetOf<HeroId>()
+        for ((otherId, relType) in hero.nativeRelations) {
+            if (relType == HeroRelationType.SWORN_SIBLING && otherId != hero.heroId) {
+                swornPartnerIds += otherId
+            }
         }
-        return maxOf(nativeCount, organicCount)
+        for (rel in working.values) {
+            if (rel.type != HeroRelationType.SWORN_SIBLING) continue
+            when {
+                rel.pair.heroA == hero.heroId -> swornPartnerIds += rel.pair.heroB
+                rel.pair.heroB == hero.heroId -> swornPartnerIds += rel.pair.heroA
+            }
+        }
+        return swornPartnerIds.size
     }
 
     private fun getPlayerNpcPartner(
