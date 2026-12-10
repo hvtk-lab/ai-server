@@ -10,6 +10,7 @@ import io.github.hvtklab.heroai.contract.common.id.HeroId
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlayerDecisionProcessorTest {
@@ -172,7 +173,7 @@ class PlayerDecisionProcessorTest {
             },
         )
 
-        // Out-of-bounds choiceIndex is ignored safely
+        // Out-of-bounds choiceIndex is ignored safely and marked unresolved
         val invalid = processor.process(
             context = rivalCtx,
             choiceIndex = 99,
@@ -181,10 +182,11 @@ class PlayerDecisionProcessorTest {
             gameDay = 1000,
             monthIndex = 2000,
         )
+        assertFalse(invalid.resolved)
         assertTrue(invalid.updatedRelationships.isEmpty())
         assertTrue(invalid.commands.isEmpty())
 
-        // Sworn cap re-validation prevents exceeding 3 sworn siblings on delayed accept
+        // Player has unlimited sworn siblings, so accepting a 4th sworn sibling succeeds
         val swornCtx = PendingChoiceContext.Proposal(
             commandId = CommandId("cmd_sworn"),
             kind = ProposalKind.SWORN,
@@ -193,20 +195,36 @@ class PlayerDecisionProcessorTest {
             effectivePoints = 1200,
             totalCompat = 20,
         )
-        val alreadyThreeSworn = mapOf(
+        val playerWithThreeSworn = mapOf(
             HeroPair.of(player, HeroId("s1")) to Relationship(HeroPair.of(player, HeroId("s1")), HeroRelationType.SWORN_SIBLING),
             HeroPair.of(player, HeroId("s2")) to Relationship(HeroPair.of(player, HeroId("s2")), HeroRelationType.SWORN_SIBLING),
             HeroPair.of(player, HeroId("s3")) to Relationship(HeroPair.of(player, HeroId("s3")), HeroRelationType.SWORN_SIBLING),
         )
-        val blockedSworn = processor.process(
+        val allowedFourthSwornForPlayer = processor.process(
             context = swornCtx,
             choiceIndex = 0,
             playerHeroId = player,
-            relationships = alreadyThreeSworn,
+            relationships = playerWithThreeSworn,
             gameDay = 1000,
             monthIndex = 2000,
         )
-        assertTrue(blockedSworn.updatedRelationships.isEmpty())
+        assertEquals(HeroRelationType.SWORN_SIBLING, allowedFourthSwornForPlayer.updatedRelationships.single().type)
+
+        // NPC sworn cap re-validation still prevents NPC from exceeding 3 sworn siblings
+        val npcWithThreeSworn = mapOf(
+            HeroPair.of(HeroId("hero_npc4"), HeroId("s1")) to Relationship(HeroPair.of(HeroId("hero_npc4"), HeroId("s1")), HeroRelationType.SWORN_SIBLING),
+            HeroPair.of(HeroId("hero_npc4"), HeroId("s2")) to Relationship(HeroPair.of(HeroId("hero_npc4"), HeroId("s2")), HeroRelationType.SWORN_SIBLING),
+            HeroPair.of(HeroId("hero_npc4"), HeroId("s3")) to Relationship(HeroPair.of(HeroId("hero_npc4"), HeroId("s3")), HeroRelationType.SWORN_SIBLING),
+        )
+        val blockedNpcSworn = processor.process(
+            context = swornCtx,
+            choiceIndex = 0,
+            playerHeroId = player,
+            relationships = npcWithThreeSworn,
+            gameDay = 1000,
+            monthIndex = 2000,
+        )
+        assertTrue(blockedNpcSworn.updatedRelationships.isEmpty())
 
         // Player polygamy is allowed: accepting a second marriage proposal succeeds
         val marryCtx = PendingChoiceContext.Proposal(
@@ -231,5 +249,80 @@ class PlayerDecisionProcessorTest {
             monthIndex = 2000,
         )
         assertEquals(HeroRelationType.SPOUSE, acceptedSecondSpouse.updatedRelationships.single().type)
+    }
+
+    @Test
+    fun loveRivalContestWinSyncsDowngradedStageAndRespectsConfiguredSwornCap() {
+        var seq = 0
+        val processor = PlayerDecisionProcessor(
+            random = Random(1),
+            maxSwornSiblings = 1,
+            nextCommandId = { CommandId("cmd-${++seq}") },
+        )
+        val player = HeroId("hero_player")
+        val suitor = HeroId("hero_lubu")
+        val crush = HeroId("hero_diaochan")
+        val rivalCtx = PendingChoiceContext.LoveRival(
+            commandId = CommandId("cmd_rival_stage"),
+            suitorId = suitor,
+            suitorName = "Lu Bu",
+            crushId = crush,
+            crushName = "Diao Chan",
+            isMarriage = false,
+            pairPoints = 500,
+            totalCompat = 18,
+            contestMode = RivalContestMode.DUEL,
+            contestModeLabel = "Duel",
+            playerContestScore = 900,
+            suitorContestScore = 500,
+            playerBaseCompat = 20,
+            playerCrushFavor = 800,
+        )
+
+        val contestWon = processor.process(
+            context = rivalCtx,
+            choiceIndex = 1,
+            playerHeroId = player,
+            relationships = mapOf(
+                HeroPair.of(suitor, crush) to Relationship(
+                    pair = HeroPair.of(suitor, crush),
+                    type = HeroRelationType.LOVER,
+                    metrics = RelationMetrics(favor = 500),
+                ),
+            ),
+            gameDay = 1000,
+            monthIndex = 2000,
+        )
+        val downgraded = contestWon.updatedRelationships.first { it.pair == HeroPair.of(suitor, crush) }
+        assertEquals(350, downgraded.metrics.total)
+        assertEquals(HeroRelationType.FRIEND, downgraded.type)
+        assertTrue(
+            contestWon.commands.filterIsInstance<SetRelationCommand>().any {
+                it.pair == HeroPair.of(suitor, crush) && it.relationType == HeroRelationType.FRIEND
+            },
+        )
+
+        val swornCtx = PendingChoiceContext.Proposal(
+            commandId = CommandId("cmd_sworn_cap"),
+            kind = ProposalKind.SWORN,
+            npcId = HeroId("hero_npc2"),
+            npcName = "NPC 2",
+            effectivePoints = 1200,
+            totalCompat = 20,
+        )
+        val blockedByCustomNpcCap = processor.process(
+            context = swornCtx,
+            choiceIndex = 0,
+            playerHeroId = player,
+            relationships = mapOf(
+                HeroPair.of(HeroId("hero_npc2"), HeroId("s1")) to Relationship(
+                    pair = HeroPair.of(HeroId("hero_npc2"), HeroId("s1")),
+                    type = HeroRelationType.SWORN_SIBLING,
+                ),
+            ),
+            gameDay = 1000,
+            monthIndex = 2000,
+        )
+        assertTrue(blockedByCustomNpcCap.updatedRelationships.isEmpty())
     }
 }

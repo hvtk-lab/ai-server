@@ -350,6 +350,7 @@ class EventIngestionService(
             gameDay = gameDay,
             monthIndex = monthIndex,
         )
+        if (!result.resolved) return 0
 
         for (updated in result.updatedRelationships) {
             relationshipDao.upsert(

@@ -21,11 +21,13 @@ data class PlayerDecisionResult(
     val updatedRelationships: List<Relationship> = emptyList(),
     val commands: List<ServerCommand> = emptyList(),
     val memories: List<MajorEventMemory> = emptyList(),
+    val resolved: Boolean = true,
 )
 
 @OptIn(ExperimentalUuidApi::class)
 class PlayerDecisionProcessor(
     private val random: Random = Random.Default,
+    private val maxSwornSiblings: Int = MonthlyMajorEventsProcessor.DEFAULT_MAX_SWORN_SIBLINGS,
     private val nextCommandId: () -> CommandId = { CommandId("cmd-${Uuid.generateV7()}") },
 ) {
     fun process(
@@ -38,7 +40,7 @@ class PlayerDecisionProcessor(
     ): PlayerDecisionResult = when (context) {
         is PendingChoiceContext.Proposal -> {
             if (choiceIndex !in 0..1) {
-                PlayerDecisionResult()
+                PlayerDecisionResult(resolved = false)
             } else {
                 resolveProposal(
                     context = context,
@@ -53,7 +55,7 @@ class PlayerDecisionProcessor(
 
         is PendingChoiceContext.LoveRival -> {
             if (choiceIndex !in 0..2) {
-                PlayerDecisionResult()
+                PlayerDecisionResult(resolved = false)
             } else {
                 resolveLoveRival(
                     context = context,
@@ -220,15 +222,17 @@ class PlayerDecisionProcessor(
                         suitorCrushRel.type
                     }
                     val reducedFavor = (suitorCrushRel.metrics.favor - 150).coerceAtLeast(0)
-                    val updatedPair = suitorCrushRel.copy(
-                        type = downgradedType,
-                        metrics = suitorCrushRel.metrics.copy(favor = reducedFavor),
-                        cooldownUntilMonthIndex = monthIndex + RIVAL_CONTEST_LOSS_COOLDOWN_MONTHS,
-                        lastInteractionDay = gameDay,
+                    val updatedPair = FriendshipStageUpdater.updateStage(
+                        suitorCrushRel.copy(
+                            type = downgradedType,
+                            metrics = suitorCrushRel.metrics.copy(favor = reducedFavor),
+                            cooldownUntilMonthIndex = monthIndex + RIVAL_CONTEST_LOSS_COOLDOWN_MONTHS,
+                            lastInteractionDay = gameDay,
+                        ),
                     )
                     updatedRelationships += updatedPair
-                    if (downgradedType != suitorCrushRel.type) {
-                        commands += SetRelationCommand(nextCommandId(), suitorCrushPair, downgradedType)
+                    FriendshipStageUpdater.transitionCommand(suitorCrushRel, updatedPair, nextCommandId)?.let {
+                        commands += it
                     }
                     val crushDelta = RelationMetrics(favor = 80, respect = 40)
                     updatedRelationships += applyPlayerDelta(
@@ -319,10 +323,9 @@ class PlayerDecisionProcessor(
     ): Boolean = when (kind) {
         ProposalKind.SWORN -> {
             if (existing.type == HeroRelationType.SWORN_SIBLING) return false
-            val playerSwornCount = countSwornSiblings(playerHeroId, relationships)
+            val maxSworn = maxSwornSiblings.coerceIn(1, 3)
             val npcSwornCount = countSwornSiblings(npcId, relationships)
-            playerSwornCount < MonthlyMajorEventsProcessor.DEFAULT_MAX_SWORN_SIBLINGS &&
-                npcSwornCount < MonthlyMajorEventsProcessor.DEFAULT_MAX_SWORN_SIBLINGS
+            npcSwornCount < maxSworn
         }
 
         ProposalKind.CONFESS -> {

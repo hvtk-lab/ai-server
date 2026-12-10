@@ -354,4 +354,220 @@ class MonthlyMajorEventsProcessorTest {
         )
         assertTrue(swornCappedResult.commands.isEmpty())
     }
+
+    @Test
+    fun romanceRejectionCooldownPreventsSameMonthSwornBrotherhood() {
+        val failingRollRandom = object : Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+            override fun nextInt(until: Int): Int = until - 1
+        }
+        val processor = MonthlyMajorEventsProcessor(
+            random = failingRollRandom,
+            nextCommandId = { CommandId("cmd-1") },
+        )
+        val faction = FactionId("shu")
+        val male = HeroSnapshot(
+            heroId = HeroId("hero_m"),
+            name = "Male",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 25,
+            stats = HeroStats(charm = 50),
+            traits = listOf("LikeWine"),
+        )
+        val female = HeroSnapshot(
+            heroId = HeroId("hero_f"),
+            name = "Female",
+            factionId = faction,
+            gender = HeroGender.FEMALE,
+            age = 23,
+            stats = HeroStats(charm = 90),
+            traits = listOf("LikeWine"),
+        )
+        val pair = HeroPair.of(male.heroId, female.heroId)
+        val date = GameDate(191, 6, 1)
+        val result = processor.process(
+            event = DayTickEvent(date, listOf(male, female)),
+            existingRelationships = mapOf(
+                pair to Relationship(
+                    pair = pair,
+                    type = HeroRelationType.CLOSE_FRIEND,
+                    metrics = RelationMetrics(favor = 1200),
+                    compatibility = DynamicCompatibility(battle = 9, social = 4),
+                ),
+            ),
+            playerHeroId = null,
+        )
+
+        assertTrue(result.commands.isEmpty())
+        val updated = result.updatedRelationships.single()
+        assertEquals(HeroRelationType.CLOSE_FRIEND, updated.type)
+        assertEquals(date.inWholeMonths + MonthlyMajorEventsProcessor.REJECTION_COOLDOWN_MONTHS, updated.cooldownUntilMonthIndex)
+    }
+
+    @Test
+    fun closeFriendWithHighPointsAndMidCompatCanStillConfess() {
+        var seq = 0
+        val processor = MonthlyMajorEventsProcessor(
+            random = Random(1),
+            nextCommandId = { CommandId("cmd-${++seq}") },
+        )
+        val faction = FactionId("wu")
+        val suitor = HeroSnapshot(
+            heroId = HeroId("hero_suitor_mid"),
+            name = "Suitor",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 24,
+            stats = HeroStats(charm = 90),
+            traits = listOf("LikeWine"),
+        )
+        val target = HeroSnapshot(
+            heroId = HeroId("hero_target_mid"),
+            name = "Target",
+            factionId = faction,
+            gender = HeroGender.FEMALE,
+            age = 22,
+            stats = HeroStats(charm = 90),
+            traits = listOf("LikeWine"),
+        )
+        val pair = HeroPair.of(suitor.heroId, target.heroId)
+        val baseCompat = CompatibilityCalculator.evaluate(suitor, target).score
+        val dynamicSocial = (16 - baseCompat).coerceIn(-10, 6)
+        val result = processor.process(
+            event = DayTickEvent(GameDate(193, 4, 1), listOf(suitor, target)),
+            existingRelationships = mapOf(
+                pair to Relationship(
+                    pair = pair,
+                    type = HeroRelationType.CLOSE_FRIEND,
+                    metrics = RelationMetrics(favor = 1100),
+                    compatibility = DynamicCompatibility(social = dynamicSocial),
+                ),
+            ),
+            playerHeroId = null,
+        )
+
+        val updated = result.updatedRelationships.single()
+        assertEquals(HeroRelationType.LOVER, updated.type)
+        val setCmd = result.commands.filterIsInstance<SetRelationCommand>().single()
+        assertEquals(HeroRelationType.LOVER, setCmd.relationType)
+    }
+
+    @Test
+    fun nativePlayerSwornSiblingIsSyncedAndPlayerHasUnlimitedSwornWhileNpcIsCapped() {
+        var seq = 0
+        val processor = MonthlyMajorEventsProcessor(
+            random = Random(1),
+            maxSwornSiblings = 1,
+            nextCommandId = { CommandId("cmd-${++seq}") },
+        )
+        val faction = FactionId("shu")
+        val player = HeroSnapshot(
+            heroId = HeroId("hero_player"),
+            name = "Player",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 28,
+            stats = HeroStats(valor = 90),
+            traits = listOf("LikeWine"),
+        )
+        val existingSwornNpc = HeroSnapshot(
+            heroId = HeroId("hero_sworn_native"),
+            name = "Native Sworn",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 27,
+            playerRelation = HeroRelationType.SWORN_SIBLING,
+            nativePlayerMetrics = RelationMetrics(favor = 1200),
+        )
+        val uncappedCandidateForPlayer = HeroSnapshot(
+            heroId = HeroId("hero_candidate"),
+            name = "Candidate",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 25,
+            stats = HeroStats(valor = 90),
+            traits = listOf("LikeWine"),
+            nativePlayerMetrics = RelationMetrics(favor = 1300),
+        )
+        val alreadyCappedNpc = HeroSnapshot(
+            heroId = HeroId("hero_capped_npc"),
+            name = "Capped NPC",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 26,
+            stats = HeroStats(valor = 90),
+            traits = listOf("LikeWine"),
+            nativeRelations = mapOf(HeroId("hero_other_sworn") to HeroRelationType.SWORN_SIBLING),
+            nativePlayerMetrics = RelationMetrics(favor = 1300),
+        )
+
+        val result = processor.process(
+            event = DayTickEvent(
+                GameDate(192, 8, 1),
+                listOf(player, existingSwornNpc, uncappedCandidateForPlayer, alreadyCappedNpc),
+            ),
+            existingRelationships = emptyMap(),
+            playerHeroId = player.heroId,
+        )
+
+        val synced = result.updatedRelationships.first { it.pair == HeroPair.of(player.heroId, existingSwornNpc.heroId) }
+        assertEquals(HeroRelationType.SWORN_SIBLING, synced.type)
+        val prompts = result.commands.filterIsInstance<PromptPlayerChoiceCommand>()
+        assertEquals(1, prompts.size)
+        assertTrue(prompts.single().description.fallbackText?.contains("Candidate") == true)
+    }
+
+    @Test
+    fun femalePlayerCanReceiveMultipleMarriageProposalsPolyandry() {
+        var seq = 0
+        val processor = MonthlyMajorEventsProcessor(
+            random = Random(1),
+            nextCommandId = { CommandId("cmd-${++seq}") },
+        )
+        val faction = FactionId("shu")
+        val femalePlayer = HeroSnapshot(
+            heroId = HeroId("hero_player_f"),
+            name = "Female Player",
+            factionId = faction,
+            gender = HeroGender.FEMALE,
+            age = 24,
+            stats = HeroStats(charm = 95),
+            traits = listOf("LikeWine"),
+        )
+        val husband1 = HeroSnapshot(
+            heroId = HeroId("hero_husband1"),
+            name = "Husband 1",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 26,
+            playerRelation = HeroRelationType.SPOUSE,
+        )
+        val suitor2 = HeroSnapshot(
+            heroId = HeroId("hero_husband2"),
+            name = "Suitor 2",
+            factionId = faction,
+            gender = HeroGender.MALE,
+            age = 25,
+            stats = HeroStats(charm = 95),
+            traits = listOf("LikeWine"),
+            nativePlayerMetrics = RelationMetrics(favor = 1300),
+        )
+
+        val result = processor.process(
+            event = DayTickEvent(GameDate(193, 9, 1), listOf(femalePlayer, husband1, suitor2)),
+            existingRelationships = mapOf(
+                HeroPair.of(femalePlayer.heroId, husband1.heroId) to Relationship(
+                    pair = HeroPair.of(femalePlayer.heroId, husband1.heroId),
+                    type = HeroRelationType.SPOUSE,
+                    metrics = RelationMetrics(favor = 1200),
+                ),
+            ),
+            playerHeroId = femalePlayer.heroId,
+        )
+
+        val prompt = result.commands.filterIsInstance<PromptPlayerChoiceCommand>().single()
+        assertTrue(prompt.title.fallbackText?.contains("Marriage Proposal") == true)
+        assertTrue(prompt.description.fallbackText?.contains("Suitor 2") == true)
+    }
 }

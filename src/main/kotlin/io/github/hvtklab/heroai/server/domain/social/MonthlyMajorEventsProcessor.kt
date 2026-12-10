@@ -82,7 +82,7 @@ class MonthlyMajorEventsProcessor(
             val heroB = heroById[current.pair.heroB] ?: continue
 
             if (areBloodRelatives(heroA, heroB, current.type)) continue
-            if (areAlreadyNativeSwornOrSpouse(heroA, heroB)) continue
+            if (areAlreadyNativeSwornOrSpouse(heroA, heroB, playerHeroId)) continue
 
             val totalCompat = PairCompatibility(
                 base = CompatibilityCalculator.evaluate(heroA, heroB),
@@ -111,8 +111,11 @@ class MonthlyMajorEventsProcessor(
                 continue
             }
 
+            val refreshed = working[candidate.pair] ?: continue
+            if (refreshed.cooldownUntilMonthIndex > currentMonthIndex) continue
+
             tryEvaluateSwornBrotherhood(
-                relationship = current,
+                relationship = refreshed,
                 heroA = heroA,
                 heroB = heroB,
                 totalCompat = totalCompat,
@@ -146,7 +149,10 @@ class MonthlyMajorEventsProcessor(
         for (npc in heroes) {
             if (npc.heroId == playerHeroId) continue
             val nativeTotal = npc.nativePlayerMetrics.total
-            if (nativeTotal < MIN_CANDIDATE_POINTS && npc.playerRelation != HeroRelationType.LOVER) continue
+            val isNativeMilestone = npc.playerRelation == HeroRelationType.LOVER ||
+                npc.playerRelation == HeroRelationType.SWORN_SIBLING ||
+                npc.playerRelation == HeroRelationType.SPOUSE
+            if (nativeTotal < MIN_CANDIDATE_POINTS && !isNativeMilestone) continue
 
             val pair = HeroPair.of(playerHeroId, npc.heroId)
             val existing = working[pair] ?: Relationship(pair = pair)
@@ -159,12 +165,21 @@ class MonthlyMajorEventsProcessor(
                     lastInteractionDay = maxOf(updated.lastInteractionDay, gameDay),
                 )
             }
-            if (npc.playerRelation == HeroRelationType.LOVER &&
-                FriendshipStageUpdater.isMutableFriendshipStage(updated.type)
-            ) {
-                updated = updated.copy(type = HeroRelationType.LOVER)
-            } else {
-                updated = FriendshipStageUpdater.updateStage(updated)
+            updated = when {
+                npc.playerRelation == HeroRelationType.SPOUSE -> {
+                    updated.copy(type = HeroRelationType.SPOUSE)
+                }
+
+                npc.playerRelation == HeroRelationType.SWORN_SIBLING && updated.type != HeroRelationType.SPOUSE -> {
+                    updated.copy(type = HeroRelationType.SWORN_SIBLING)
+                }
+
+                npc.playerRelation == HeroRelationType.LOVER &&
+                    FriendshipStageUpdater.isMutableFriendshipStage(updated.type) -> {
+                    updated.copy(type = HeroRelationType.LOVER)
+                }
+
+                else -> FriendshipStageUpdater.updateStage(updated)
             }
 
             if (updated != existing) {
@@ -228,7 +243,8 @@ class MonthlyMajorEventsProcessor(
             }
         }
 
-        val isMarriageStep = relationship.type == HeroRelationType.LOVER || effPts >= MARRIAGE_MIN_POINTS
+        val isMarriageStep = relationship.type == HeroRelationType.LOVER ||
+            (effPts >= MARRIAGE_MIN_POINTS && totalCompat >= MARRIAGE_MIN_COMPAT)
         if (isMarriageStep) {
             if (effPts < MARRIAGE_MIN_POINTS || totalCompat < MARRIAGE_MIN_COMPAT) return false
         } else {
@@ -406,8 +422,8 @@ class MonthlyMajorEventsProcessor(
         val involvesPlayer = playerPartner != null
         val maxSworn = maxSwornSiblings.coerceIn(1, 3)
 
-        if (countTotalSwornSiblings(heroA, working) >= maxSworn ||
-            countTotalSwornSiblings(heroB, working) >= maxSworn
+        if ((heroA.heroId != playerHeroId && countTotalSwornSiblings(heroA, working, playerHeroId) >= maxSworn) ||
+            (heroB.heroId != playerHeroId && countTotalSwornSiblings(heroB, working, playerHeroId) >= maxSworn)
         ) {
             return false
         }
@@ -691,13 +707,20 @@ class MonthlyMajorEventsProcessor(
     private fun areAlreadyNativeSwornOrSpouse(
         heroA: HeroSnapshot,
         heroB: HeroSnapshot,
+        playerHeroId: HeroId?,
     ): Boolean {
         val aToB = heroA.nativeRelations[heroB.heroId]
         val bToA = heroB.nativeRelations[heroA.heroId]
-        return aToB == HeroRelationType.SWORN_SIBLING ||
+        if (aToB == HeroRelationType.SWORN_SIBLING ||
             aToB == HeroRelationType.SPOUSE ||
             bToA == HeroRelationType.SWORN_SIBLING ||
             bToA == HeroRelationType.SPOUSE
+        ) {
+            return true
+        }
+        val partner = getPlayerNpcPartner(heroA, heroB, playerHeroId) ?: return false
+        return partner.playerRelation == HeroRelationType.SWORN_SIBLING ||
+            partner.playerRelation == HeroRelationType.SPOUSE
     }
 
     private fun isMarriedNativelyOrLocally(
@@ -726,12 +749,19 @@ class MonthlyMajorEventsProcessor(
     private fun countTotalSwornSiblings(
         hero: HeroSnapshot,
         working: Map<HeroPair, Relationship>,
+        playerHeroId: HeroId?,
     ): Int {
         val swornPartnerIds = hashSetOf<HeroId>()
         for ((otherId, relType) in hero.nativeRelations) {
             if (relType == HeroRelationType.SWORN_SIBLING && otherId != hero.heroId) {
                 swornPartnerIds += otherId
             }
+        }
+        if (playerHeroId != null &&
+            hero.heroId != playerHeroId &&
+            hero.playerRelation == HeroRelationType.SWORN_SIBLING
+        ) {
+            swornPartnerIds += playerHeroId
         }
         for (rel in working.values) {
             if (rel.type != HeroRelationType.SWORN_SIBLING) continue

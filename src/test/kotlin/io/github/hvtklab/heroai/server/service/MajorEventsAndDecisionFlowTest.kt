@@ -123,6 +123,15 @@ class MajorEventsAndDecisionFlowTest {
             val prompt = polled.commands.filterIsInstance<PromptPlayerChoiceCommand>().single()
             assertEquals(1, db.pendingChoiceDao().findActiveUnresolved(sync.campaignKey.value).size)
 
+            // Out-of-bounds choiceIndex leaves pending choice unresolved
+            eventService.ingest(
+                BridgeEventBatchRequest(
+                    campaignKey = sync.campaignKey,
+                    events = listOf(PlayerDecisionEvent(commandId = prompt.commandId, choiceIndex = 99)),
+                ),
+            )
+            assertEquals(1, db.pendingChoiceDao().findActiveUnresolved(sync.campaignKey.value).size)
+
             // Player accepts Zhao Yun's sworn brotherhood proposal
             eventService.ingest(
                 BridgeEventBatchRequest(
