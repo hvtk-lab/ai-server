@@ -21,13 +21,23 @@ fun Route.commandRoutes(commandQueueService: CommandQueueService) {
             return@get
         }
 
-        val batch = commandQueueService.poll(CampaignKey(campaignKey))
-        call.respond(HttpStatusCode.OK, batch)
+        val epoch = call.request.queryParameters["sessionEpoch"]
+        val parsedEpoch = epoch?.toLongOrNull()
+        if (epoch != null && parsedEpoch == null) {
+            call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid_epoch"))
+            return@get
+        }
+        call.bridgeRoute {
+            val batch = commandQueueService.poll(CampaignKey(campaignKey), parsedEpoch)
+            call.respond(HttpStatusCode.OK, batch)
+        }
     }
 
     post("/api/v1/commands/ack") {
         val request = call.receive<BridgeCommandAckRequest>()
-        val ackedCount = commandQueueService.ack(request)
-        call.respond(HttpStatusCode.OK, mapOf("acked" to ackedCount))
+        call.bridgeRoute {
+            val ackedCount = commandQueueService.ack(request)
+            call.respond(HttpStatusCode.OK, mapOf("acked" to ackedCount))
+        }
     }
 }

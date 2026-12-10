@@ -25,4 +25,6 @@ data class PendingChoiceEntity(
     val resolved: Boolean = false,
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,
+    @ColumnInfo(name = "resolved_game_day")
+    val resolvedGameDay: Int? = null,
 )

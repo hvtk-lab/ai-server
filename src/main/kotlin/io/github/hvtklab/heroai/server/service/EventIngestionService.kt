@@ -25,6 +25,7 @@ import io.github.hvtklab.heroai.server.domain.social.PendingChoiceContext
 import io.github.hvtklab.heroai.server.domain.social.PlayerDecisionProcessor
 import io.github.hvtklab.heroai.server.domain.social.Relationship
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
+import io.github.hvtklab.heroai.server.infra.database.dao.BridgeSessionDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingChoiceDao
 import io.github.hvtklab.heroai.server.infra.database.dao.PendingCommandDao
@@ -54,6 +55,7 @@ class EventIngestionService(
     private val playerDecisionProcessor: PlayerDecisionProcessor = PlayerDecisionProcessor(),
     private val pendingChoiceDao: PendingChoiceDao? = null,
     private val nextCommandId: () -> CommandId = { CommandId("cmd-${Uuid.generateV7()}") },
+    private val bridgeSessionDao: BridgeSessionDao? = null,
 ) {
     /**
      * Ingests a batch of bridge events atomically inside a single database transaction.
@@ -62,35 +64,70 @@ class EventIngestionService(
      */
     suspend fun ingest(request: BridgeEventBatchRequest): EventIngestionResult =
         transactionRunner.inTransaction {
+            val session = request.sessionEpoch?.let {
+                bridgeSessionDao.requireSession(it, request.campaignKey.value)
+            }
+            val sequence = request.batchSequence
+            if ((session == null) != (sequence == null)) throw BridgeSessionConflict("invalid_batch_sequence")
+            if (session != null) {
+                if (sequence != null && sequence == session.batchSequence && sequence > 0) {
+                    return@inTransaction EventIngestionResult.Accepted(session.processedEvents, session.queuedCommands)
+                }
+                if (sequence != session.batchSequence + 1) throw BridgeSessionConflict("invalid_batch_sequence")
+            }
             var campaign = campaignDao.findByKey(request.campaignKey.value)
                 ?: return@inTransaction EventIngestionResult.UnknownCampaign
 
             val playerHeroId = HeroId(campaign.playerId)
             var queuedInBatch = 0
+            var latestRosterJson = session?.latestRosterJson
 
             for (event in request.events) {
                 when (event) {
                     is BattleEndedEvent -> {
                         queuedInBatch += handleBattleEnded(request.campaignKey.value, playerHeroId, event)
+                        campaign = advanceTimeline(campaign, event.date)
                     }
 
                     is DayTickEvent -> {
+                        if (session != null && event.heroes.isNotEmpty()) {
+                            latestRosterJson = ContractJson.encodeToString(event.heroes.associate { it.heroId.value to it.name })
+                        }
                         val (updatedCampaign, queued) = handleDayTick(campaign, playerHeroId, event)
                         campaign = updatedCampaign
                         queuedInBatch += queued
                     }
 
                     is PlayerDecisionEvent -> {
+                        event.date?.let { campaign = advanceTimeline(campaign, it) }
                         queuedInBatch += handlePlayerDecision(campaign, playerHeroId, event)
                     }
                 }
             }
 
+            if (session != null && sequence != null) {
+                bridgeSessionDao?.upsert(session.copy(
+                    batchSequence = sequence,
+                    processedEvents = request.events.size,
+                    queuedCommands = queuedInBatch,
+                    latestRosterJson = latestRosterJson,
+                ))
+            }
             EventIngestionResult.Accepted(
                 processedEvents = request.events.size,
                 queuedCommands = queuedInBatch,
             )
         }
+
+    private suspend fun advanceTimeline(campaign: CampaignEntity, date: GameDate): CampaignEntity {
+        if (date.gameDay <= campaign.lastSeenGameDay) return campaign
+        return campaign.copy(
+            lastSeenYear = date.year,
+            lastSeenMonth = date.month,
+            lastSeenDay = date.day,
+            lastSeenGameDay = date.gameDay,
+        ).also { campaignDao.upsert(it) }
+    }
 
     /**
      * Persists battle memories and updates `C(U, 2)` relationship snapshots with capped battle compatibility.
@@ -329,12 +366,13 @@ class EventIngestionService(
         ) ?: return 0
 
         val context = ContractJson.decodeFromString<PendingChoiceContext>(entity.payloadJson)
-        val gameDay = campaign.lastSeenGameDay
-        val monthIndex = GameDate(
+        val date = event.date ?: GameDate(
             year = campaign.lastSeenYear,
             month = campaign.lastSeenMonth,
             day = campaign.lastSeenDay,
-        ).inWholeMonths
+        )
+        val gameDay = date.gameDay
+        val monthIndex = date.inWholeMonths
 
         val relationships = relationshipDao.findActiveByCampaign(campaign.campaignKey)
             .associate { row ->
@@ -372,7 +410,8 @@ class EventIngestionService(
                 primaryCandidate = playerHeroId,
             )
         }
-        dao.markResolved(campaign.campaignKey, event.commandId.value)
+        dao.markResolved(campaign.campaignKey, event.commandId.value, gameDay)
+        pendingCommandDao.markAcked(campaign.campaignKey, listOf(event.commandId.value), gameDay)
         return enqueueCommands(campaign.campaignKey, gameDay, result.commands)
     }
 

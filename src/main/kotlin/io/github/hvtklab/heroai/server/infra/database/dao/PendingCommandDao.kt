@@ -18,10 +18,17 @@ interface PendingCommandDao {
     suspend fun findUnacked(campaignKey: String): List<PendingCommandEntity>
 
     @Query(
-        "UPDATE pending_commands SET acked = 1 " +
-            "WHERE campaign_key = :campaignKey AND command_id IN (:commandIds) AND acked = 0",
+        "UPDATE pending_commands SET acked = 1, applied_game_day = :appliedGameDay " +
+            "WHERE campaign_key = :campaignKey AND command_id IN (:commandIds) AND acked = 0 " +
+            "AND is_reverted = 0 AND (:appliedGameDay IS NULL OR game_day <= :appliedGameDay)",
     )
-    suspend fun markAcked(campaignKey: String, commandIds: List<String>): Int
+    suspend fun markAcked(campaignKey: String, commandIds: List<String>, appliedGameDay: Int? = null): Int
+
+    @Query(
+        "UPDATE pending_commands SET acked = 0, applied_game_day = NULL " +
+            "WHERE campaign_key = :campaignKey AND is_reverted = 0 AND applied_game_day > :cutoffGameDay",
+    )
+    suspend fun reopenAppliedAfter(campaignKey: String, cutoffGameDay: Int)
 
     @Query(
         "UPDATE pending_commands SET is_reverted = 1 " +

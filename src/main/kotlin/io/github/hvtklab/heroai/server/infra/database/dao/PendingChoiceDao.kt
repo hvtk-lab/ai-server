@@ -27,10 +27,16 @@ interface PendingChoiceDao {
     ): PendingChoiceEntity?
 
     @Query(
-        "UPDATE pending_choices SET resolved = 1 " +
+        "UPDATE pending_choices SET resolved = 1, resolved_game_day = :gameDay " +
             "WHERE campaign_key = :campaignKey AND command_id = :commandId AND resolved = 0",
     )
-    suspend fun markResolved(campaignKey: String, commandId: String): Int
+    suspend fun markResolved(campaignKey: String, commandId: String, gameDay: Int): Int
+
+    @Query(
+        "UPDATE pending_choices SET resolved = 0, resolved_game_day = NULL " +
+            "WHERE campaign_key = :campaignKey AND is_reverted = 0 AND resolved_game_day > :cutoffGameDay",
+    )
+    suspend fun reopenResolvedAfter(campaignKey: String, cutoffGameDay: Int)
 
     @Query(
         "UPDATE pending_choices SET is_reverted = 1 " +

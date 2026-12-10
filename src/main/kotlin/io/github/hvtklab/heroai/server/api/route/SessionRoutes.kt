@@ -10,6 +10,6 @@ import io.ktor.server.routing.post
 fun Route.sessionRoutes(sessionService: SessionService) {
     post("/api/v1/session/sync") {
         val request = call.receive<SessionSyncRequest>()
-        call.respond(sessionService.syncSession(request))
+        call.bridgeRoute { call.respond(sessionService.syncSession(request)) }
     }
 }
