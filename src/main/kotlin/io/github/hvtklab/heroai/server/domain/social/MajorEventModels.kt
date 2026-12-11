@@ -4,6 +4,7 @@ import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
 import io.github.hvtklab.heroai.contract.common.id.CityId
 import io.github.hvtklab.heroai.contract.common.id.CommandId
 import io.github.hvtklab.heroai.contract.common.id.HeroId
+import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -70,7 +71,7 @@ sealed interface PendingChoiceContext {
 
 data class MajorEventMemory(
     val category: MemoryCategory,
-    val content: String,
+    val content: LocalizedText,
     val cityId: CityId?,
     val participantIds: List<HeroId>,
 )

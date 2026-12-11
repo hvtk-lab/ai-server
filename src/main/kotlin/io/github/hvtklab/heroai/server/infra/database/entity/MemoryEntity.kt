@@ -27,4 +27,6 @@ data class MemoryEntity(
     val content: String,
     @ColumnInfo(name = "is_reverted")
     val isReverted: Boolean = false,
+    @ColumnInfo(name = "localized_description_json")
+    val localizedDescriptionJson: String? = null,
 )
