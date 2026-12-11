@@ -18,6 +18,9 @@ import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.common.id.CommandId
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.contract.common.id.ScenarioId
+import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
+import io.github.hvtklab.heroai.server.domain.memory.MemorySource
+import io.github.hvtklab.heroai.server.domain.memory.ParticipantRole
 import io.github.hvtklab.heroai.server.domain.social.BattleBondProcessor
 import io.github.hvtklab.heroai.server.domain.social.DailySocialProcessor
 import io.github.hvtklab.heroai.server.domain.social.MonthlyDecayProcessor
@@ -25,6 +28,8 @@ import io.github.hvtklab.heroai.server.domain.social.PendingChoiceContext
 import io.github.hvtklab.heroai.server.domain.social.ProposalKind
 import io.github.hvtklab.heroai.server.infra.database.HeroAiDatabase
 import io.github.hvtklab.heroai.server.infra.database.RoomTransactionRunner
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryEntity
+import io.github.hvtklab.heroai.server.infra.database.entity.MemoryParticipantEntity
 import io.github.hvtklab.heroai.server.infra.database.entity.PendingChoiceEntity
 import io.github.hvtklab.heroai.server.infra.database.openHeroAiDatabase
 import java.nio.file.Files
@@ -81,6 +86,22 @@ class BridgeTimelineTest {
                 assertTrue(unrelated.relationships.isEmpty())
                 assertTrue(unrelated.recentEvents.isEmpty())
 
+                val outsideCircle = MemoryEntity(
+                    campaignKey = key.value,
+                    gameDay = later.gameDay,
+                    source = MemorySource.MOD_SIMULATION,
+                    category = MemoryCategory.SOCIAL,
+                    content = "Outside the player circle",
+                )
+                val memoryDao = db.memoryDao()
+                RoomTransactionRunner(db).inTransaction {
+                    val ids = memoryDao.insertAll(List(50) { outsideCircle })
+                    memoryDao.insertParticipants(ids.map { MemoryParticipantEntity(it, "unrelated", ParticipantRole.PRIMARY) })
+                }
+                assertEquals(50, services.overview.journal(key.value, 100, null).recentEvents.size)
+                val circle = services.overview.journal(key.value, 100, null, listOf(hero.value, partner.value))
+                assertEquals(journal.recentEvents, circle.recentEvents)
+
                 services.session.syncSession(sync(epoch = 101, date = start, scenario = "other"))
                 assertEquals("stale_session", assertFailsWith<BridgeSessionConflict> { services.ingestion.ingest(batch) }.reason)
                 assertFailsWith<BridgeSessionConflict> { services.queue.poll(key, 100) }
@@ -94,6 +115,7 @@ class BridgeTimelineTest {
                 val rewoundJournal = services.overview.journal(key.value, 102, partner)
                 assertTrue(rewoundJournal.relationships.isEmpty())
                 assertTrue(rewoundJournal.recentEvents.isEmpty())
+                assertTrue(services.overview.journal(key.value, 102, null, listOf(hero.value, partner.value)).recentEvents.isEmpty())
             }
         } finally {
             directory.deleteRecursively()

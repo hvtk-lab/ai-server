@@ -35,7 +35,7 @@ class SocialOverviewService(
         )
     }
 
-    suspend fun journal(campaignKey: String, epoch: Long, heroId: HeroId?): SocialOverviewDto =
+    suspend fun journal(campaignKey: String, epoch: Long, heroId: HeroId?, participantIds: List<String>? = null): SocialOverviewDto =
         transactionRunner.inTransaction {
             val session = bridgeSessionDao.requireSession(epoch, campaignKey)
             val status = sessionService.getServerStatus()
@@ -48,8 +48,12 @@ class SocialOverviewService(
                 relationshipDao.findActivePair(campaignKey, pair.heroA.value, pair.heroB.value)
             } else null
             val names = session.latestRosterJson?.let { ContractJson.decodeFromString<Map<String, String>>(it) }.orEmpty()
-            val events = if (heroId == null) memoryDao.findRecentSocial(campaignKey, limit = 50)
-                else memoryDao.findRecentSocialByHero(campaignKey, heroId.value, limit = 50)
+            val events = when {
+                participantIds != null -> if (participantIds.isEmpty()) emptyList()
+                    else memoryDao.findRecentSocialByParticipants(campaignKey, participantIds.distinct(), limit = 50)
+                heroId != null -> memoryDao.findRecentSocialByParticipants(campaignKey, listOf(heroId.value), limit = 50)
+                else -> memoryDao.findRecentSocial(campaignKey, limit = 50)
+            }
 
             SocialOverviewDto(status, listOfNotNull(relationship?.toDto(names)), events.map { it.toDto() })
         }

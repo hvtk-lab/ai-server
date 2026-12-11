@@ -12,6 +12,9 @@ interface MemoryDao {
     suspend fun insert(memory: MemoryEntity): Long
 
     @Insert
+    suspend fun insertAll(memories: List<MemoryEntity>): List<Long>
+
+    @Insert
     suspend fun insertParticipants(participants: List<MemoryParticipantEntity>)
 
     /**
@@ -43,10 +46,10 @@ interface MemoryDao {
     @Query(
         "SELECT m.* FROM memories m WHERE m.campaign_key = :campaignKey AND m.is_reverted = 0 " +
             "AND m.category IN ('SOCIAL', 'BATTLE', 'ROMANCE', 'MILESTONE', 'CONFLICT') " +
-            "AND EXISTS (SELECT 1 FROM memory_participants mp WHERE mp.memory_id = m.id AND mp.hero_id = :heroId) " +
+            "AND EXISTS (SELECT 1 FROM memory_participants mp WHERE mp.memory_id = m.id AND mp.hero_id IN (:participantIds)) " +
             "ORDER BY m.game_day DESC, m.id DESC LIMIT :limit",
     )
-    suspend fun findRecentSocialByHero(campaignKey: String, heroId: String, limit: Int): List<MemoryEntity>
+    suspend fun findRecentSocialByParticipants(campaignKey: String, participantIds: List<String>, limit: Int): List<MemoryEntity>
 
     /**
      * Complexity: Time `O(log P + K_h log K_h)`, Space `O(K_h)` joining `memory_participants` for [heroId].
