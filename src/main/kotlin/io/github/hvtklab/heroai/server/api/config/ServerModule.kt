@@ -5,6 +5,7 @@ import io.github.hvtklab.heroai.server.api.route.commandRoutes
 import io.github.hvtklab.heroai.server.api.route.eventRoutes
 import io.github.hvtklab.heroai.server.api.route.healthRoutes
 import io.github.hvtklab.heroai.server.api.route.sessionRoutes
+import io.github.hvtklab.heroai.server.api.route.socialRoutes
 import io.github.hvtklab.heroai.server.api.route.statusRoutes
 import io.github.hvtklab.heroai.server.service.CommandQueueService
 import io.github.hvtklab.heroai.server.service.EventIngestionService
@@ -15,8 +16,6 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.http.content.staticFiles
-import io.ktor.server.response.respond
-import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import java.io.File
 
@@ -37,9 +36,7 @@ fun Application.heroAiModule(
         statusRoutes(sessionService)
         eventRoutes(eventIngestionService)
         commandRoutes(commandQueueService)
-        socialOverviewService?.let { service ->
-            get("/api/v1/social/overview") { call.respond(service.overview()) }
-        }
+        socialOverviewService?.let { socialRoutes(it) }
         dashboardDirectory?.let { staticFiles("/dashboard", it) }
     }
 }
