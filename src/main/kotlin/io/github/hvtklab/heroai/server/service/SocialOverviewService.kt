@@ -6,6 +6,7 @@ import io.github.hvtklab.heroai.contract.common.HeroRef
 import io.github.hvtklab.heroai.contract.common.HeroPair
 import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.id.HeroId
+import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.dashboard.SocialEventDto
 import io.github.hvtklab.heroai.contract.dashboard.SocialOverviewDto
 import io.github.hvtklab.heroai.contract.dashboard.SocialRelationshipDto
@@ -67,6 +68,12 @@ class SocialOverviewService(
 
     private fun MemoryEntity.toDto(): SocialEventDto {
         val day = gameDay - 1
-        return SocialEventDto(id, GameDate(day / 372, (day % 372) / 31 + 1, day % 31 + 1), category.name, content)
+        return SocialEventDto(
+            id = id,
+            date = GameDate(day / 372, (day % 372) / 31 + 1, day % 31 + 1),
+            category = category.name,
+            description = content,
+            localizedDescription = localizedDescriptionJson?.let { ContractJson.decodeFromString<LocalizedText>(it) },
+        )
     }
 }

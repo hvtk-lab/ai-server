@@ -250,7 +250,12 @@ class DailySocialProcessor(
             delta = delta,
             kind = SocialInteractionKind.CONFLICT,
             memoryCategory = MemoryCategory.CONFLICT,
-            memoryContent = "${heroA.name} and ${heroB.name} disagreed during a social visit ($appliedFavorDelta).",
+            memoryContent = journalText(
+                "conflict", "${heroA.name} and ${heroB.name} disagreed during a social visit ($appliedFavorDelta).",
+                "first" to HeroParam(heroA.heroId, heroA.name),
+                "second" to HeroParam(heroB.heroId, heroB.name),
+                "delta" to TextParam(appliedFavorDelta.toString()),
+            ),
             cityId = heroA.cityId ?: heroB.cityId,
             commands = commands,
         )
@@ -321,7 +326,12 @@ class DailySocialProcessor(
             delta = delta,
             kind = SocialInteractionKind.HARMONY,
             memoryCategory = MemoryCategory.SOCIAL,
-            memoryContent = "${heroA.name} and ${heroB.name} socialized harmoniously (+$gain).",
+            memoryContent = journalText(
+                "harmony", "${heroA.name} and ${heroB.name} socialized harmoniously (+$gain).",
+                "first" to HeroParam(heroA.heroId, heroA.name),
+                "second" to HeroParam(heroB.heroId, heroB.name),
+                "delta" to TextParam(gain.toString()),
+            ),
             cityId = heroA.cityId ?: heroB.cityId,
             commands = commands,
         )

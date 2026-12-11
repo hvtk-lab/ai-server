@@ -1,6 +1,7 @@
 package io.github.hvtklab.heroai.server.service
 
 import io.github.hvtklab.heroai.contract.ContractJson
+import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
 import io.github.hvtklab.heroai.contract.bridge.event.BridgeEventBatchRequest
@@ -424,7 +425,7 @@ class EventIngestionService(
         source: MemorySource,
         category: MemoryCategory,
         cityId: String?,
-        content: String,
+        content: LocalizedText,
         participantIds: List<HeroId>,
         primaryCandidate: HeroId,
     ) {
@@ -435,7 +436,8 @@ class EventIngestionService(
                 source = source,
                 category = category,
                 cityId = cityId,
-                content = content,
+                content = requireNotNull(content.fallbackText),
+                localizedDescriptionJson = ContractJson.encodeToString(content),
             ),
         )
         val hasPrimary = primaryCandidate in participantIds

@@ -37,6 +37,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
@@ -78,7 +79,11 @@ class BridgeTimelineTest {
                 assertEquals(2, receipt.processedEvents)
                 val overview = services.overview.overview()
                 assertEquals("Partner", overview.relationships.single().heroA.name)
-                assertEquals(later, overview.recentEvents.single().date)
+                val battle = overview.recentEvents.single()
+                assertEquals(later, battle.date)
+                val localizedBattle = assertNotNull(battle.localizedDescription)
+                assertEquals("journal.battle_won", localizedBattle.templateKey)
+                assertEquals(battle.description, localizedBattle.fallbackText)
                 val journal = services.overview.journal(key.value, 100, partner)
                 assertEquals(overview.relationships, journal.relationships)
                 assertEquals(overview.recentEvents, journal.recentEvents)
@@ -98,7 +103,10 @@ class BridgeTimelineTest {
                     val ids = memoryDao.insertAll(List(50) { outsideCircle })
                     memoryDao.insertParticipants(ids.map { MemoryParticipantEntity(it, "unrelated", ParticipantRole.PRIMARY) })
                 }
-                assertEquals(50, services.overview.journal(key.value, 100, null).recentEvents.size)
+                val unfiltered = services.overview.journal(key.value, 100, null).recentEvents
+                assertEquals(50, unfiltered.size)
+                assertEquals("Outside the player circle", unfiltered.first().description)
+                assertNull(unfiltered.first().localizedDescription)
                 val circle = services.overview.journal(key.value, 100, null, listOf(hero.value, partner.value))
                 assertEquals(journal.recentEvents, circle.recentEvents)
 
@@ -171,6 +179,7 @@ class BridgeTimelineTest {
                 connection.execSQL("DROP TABLE bridge_session")
                 connection.execSQL("ALTER TABLE pending_commands DROP COLUMN applied_game_day")
                 connection.execSQL("ALTER TABLE pending_choices DROP COLUMN resolved_game_day")
+                connection.execSQL("ALTER TABLE memories DROP COLUMN localized_description_json")
                 connection.execSQL("PRAGMA user_version = 1")
             }
             withDatabase(path) { db ->

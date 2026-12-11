@@ -305,8 +305,16 @@ class MonthlyMajorEventsProcessor(
                         fallbackText = "${rival.name} is pursuing ${crush.name}. How will you respond?",
                     ),
                     choices = listOf(
-                        LocalizedText("social.rival.choice.let_decide", fallbackText = "Trust ${crush.name}'s heart"),
-                        LocalizedText("social.rival.choice.contest", fallbackText = "Challenge in ${contest.modeLabel}"),
+                        LocalizedText(
+                            "social.rival.choice.let_decide",
+                            params = mapOf("crush" to HeroParam(crush.heroId, crush.name)),
+                            fallbackText = "Trust ${crush.name}'s heart",
+                        ),
+                        LocalizedText(
+                            "social.rival.choice.contest",
+                            params = mapOf("mode" to TextParam(contest.mode.name.lowercase())),
+                            fallbackText = "Challenge in ${contest.modeLabel}",
+                        ),
                         LocalizedText("social.rival.choice.bless", fallbackText = "Bless their union"),
                     ),
                 )
@@ -515,7 +523,10 @@ class MonthlyMajorEventsProcessor(
         )
         memories += MajorEventMemory(
             category = MemoryCategory.MILESTONE,
-            content = "${heroA.name} and ${heroB.name} swore an oath of brotherhood.",
+            content = journalText(
+                "sworn", "${heroA.name} and ${heroB.name} swore an oath of brotherhood.",
+                "first" to HeroParam(heroA.heroId, heroA.name), "second" to HeroParam(heroB.heroId, heroB.name),
+            ),
             cityId = heroA.cityId ?: heroB.cityId,
             participantIds = listOf(heroA.heroId, heroB.heroId),
         )
@@ -578,11 +589,12 @@ class MonthlyMajorEventsProcessor(
         )
         memories += MajorEventMemory(
             category = MemoryCategory.ROMANCE,
-            content = if (isMarriage) {
-                "${suitor.name} and ${target.name} were married."
-            } else {
-                "${suitor.name} confessed to ${target.name} and they became lovers."
-            },
+            content = journalText(
+                if (isMarriage) "marriage" else "confession",
+                if (isMarriage) "${suitor.name} and ${target.name} were married."
+                else "${suitor.name} confessed to ${target.name} and they became lovers.",
+                "first" to HeroParam(suitor.heroId, suitor.name), "second" to HeroParam(target.heroId, target.name),
+            ),
             cityId = suitor.cityId ?: target.cityId,
             participantIds = listOf(suitor.heroId, target.heroId),
         )
