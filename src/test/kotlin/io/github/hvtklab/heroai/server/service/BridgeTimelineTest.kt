@@ -86,12 +86,17 @@ class BridgeTimelineTest {
                 assertTrue(unrelated.relationships.isEmpty())
                 assertTrue(unrelated.recentEvents.isEmpty())
 
-                repeat(50) {
-                    val id = db.memoryDao().insert(
-                        MemoryEntity(campaignKey = key.value, gameDay = later.gameDay, source = MemorySource.MOD_SIMULATION,
-                            category = MemoryCategory.SOCIAL, content = "Outside the player circle"),
-                    )
-                    db.memoryDao().insertParticipants(listOf(MemoryParticipantEntity(id, "unrelated", ParticipantRole.PRIMARY)))
+                val outsideCircle = MemoryEntity(
+                    campaignKey = key.value,
+                    gameDay = later.gameDay,
+                    source = MemorySource.MOD_SIMULATION,
+                    category = MemoryCategory.SOCIAL,
+                    content = "Outside the player circle",
+                )
+                val memoryDao = db.memoryDao()
+                RoomTransactionRunner(db).inTransaction {
+                    val ids = memoryDao.insertAll(List(50) { outsideCircle })
+                    memoryDao.insertParticipants(ids.map { MemoryParticipantEntity(it, "unrelated", ParticipantRole.PRIMARY) })
                 }
                 assertEquals(50, services.overview.journal(key.value, 100, null).recentEvents.size)
                 val circle = services.overview.journal(key.value, 100, null, listOf(hero.value, partner.value))

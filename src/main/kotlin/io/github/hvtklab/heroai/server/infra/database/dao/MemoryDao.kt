@@ -12,6 +12,9 @@ interface MemoryDao {
     suspend fun insert(memory: MemoryEntity): Long
 
     @Insert
+    suspend fun insertAll(memories: List<MemoryEntity>): List<Long>
+
+    @Insert
     suspend fun insertParticipants(participants: List<MemoryParticipantEntity>)
 
     /**
