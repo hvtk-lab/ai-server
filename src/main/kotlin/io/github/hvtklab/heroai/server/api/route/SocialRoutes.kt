@@ -1,0 +1,25 @@
+package io.github.hvtklab.heroai.server.api.route
+
+import io.github.hvtklab.heroai.contract.common.id.HeroId
+import io.github.hvtklab.heroai.server.service.SocialOverviewService
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+
+fun Route.socialRoutes(service: SocialOverviewService) {
+    get("/api/v1/social/overview") { call.respond(service.overview()) }
+
+    get("/api/v1/social/journal") {
+        val query = call.request.queryParameters
+        val campaignKey = query["campaignKey"]
+        val epoch = query["sessionEpoch"]?.toLongOrNull()
+        if (campaignKey.isNullOrBlank() || epoch == null) {
+            call.respond(HttpStatusCode.BadRequest, mapOf("error" to "missing_or_invalid_session"))
+            return@get
+        }
+
+        val heroId = query["heroId"]?.takeIf { it.isNotBlank() }?.let(::HeroId)
+        call.bridgeRoute { call.respond(service.journal(campaignKey, epoch, heroId)) }
+    }
+}

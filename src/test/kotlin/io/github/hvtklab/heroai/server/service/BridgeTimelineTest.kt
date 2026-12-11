@@ -74,16 +74,26 @@ class BridgeTimelineTest {
                 val overview = services.overview.overview()
                 assertEquals("Partner", overview.relationships.single().heroA.name)
                 assertEquals(later, overview.recentEvents.single().date)
+                val journal = services.overview.journal(key.value, 100, partner)
+                assertEquals(overview.relationships, journal.relationships)
+                assertEquals(overview.recentEvents, journal.recentEvents)
+                val unrelated = services.overview.journal(key.value, 100, HeroId("unrelated"))
+                assertTrue(unrelated.relationships.isEmpty())
+                assertTrue(unrelated.recentEvents.isEmpty())
 
                 services.session.syncSession(sync(epoch = 101, date = start, scenario = "other"))
                 assertEquals("stale_session", assertFailsWith<BridgeSessionConflict> { services.ingestion.ingest(batch) }.reason)
                 assertFailsWith<BridgeSessionConflict> { services.queue.poll(key, 100) }
                 assertFailsWith<BridgeSessionConflict> { services.session.syncSession(request) }
+                assertFailsWith<BridgeSessionConflict> { services.overview.journal(key.value, 100, partner) }
                 assertTrue(services.overview.overview().recentEvents.isEmpty())
 
                 services.session.syncSession(sync(epoch = 102, date = start))
                 assertTrue(services.overview.overview().relationships.isEmpty())
                 assertTrue(services.overview.overview().recentEvents.isEmpty())
+                val rewoundJournal = services.overview.journal(key.value, 102, partner)
+                assertTrue(rewoundJournal.relationships.isEmpty())
+                assertTrue(rewoundJournal.recentEvents.isEmpty())
             }
         } finally {
             directory.deleteRecursively()
