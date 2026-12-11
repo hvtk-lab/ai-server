@@ -103,21 +103,15 @@ class BattleBondProcessor(
             )
         }
 
-        val fallback = if (event.won) {
-            "${participants.size} heroes fought together and won at ${event.cityName}."
-        } else {
-            "${participants.size} heroes fought together and endured defeat at ${event.cityName}."
-        }
-
         return BattleBondResult(
             commands = commands,
             pairDeltas = pairDeltas,
             dynamicCompatDelta = if (event.won) WON_DYNAMIC_COMPAT else LOST_DYNAMIC_COMPAT,
-            memoryContent = journalText(
-                if (event.won) "battle_won" else "battle_lost",
-                fallback,
-                "count" to TextParam(participants.size.toString()),
-                "city" to (event.cityId?.let { CityParam(it, event.cityName) } ?: TextParam(event.cityName)),
+            memoryContent = JournalMessages.battle(
+                won = event.won,
+                heroCount = participants.size,
+                cityId = event.cityId,
+                cityName = event.cityName,
             ),
             participantIds = participants,
         )

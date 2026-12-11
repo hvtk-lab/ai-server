@@ -10,7 +10,6 @@ import io.github.hvtklab.heroai.contract.common.HeroRelationType
 import io.github.hvtklab.heroai.contract.common.RelationMetrics
 import io.github.hvtklab.heroai.contract.common.i18n.HeroParam
 import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
-import io.github.hvtklab.heroai.contract.common.i18n.TextParam
 import io.github.hvtklab.heroai.contract.common.id.CommandId
 import io.github.hvtklab.heroai.contract.common.id.HeroId
 import io.github.hvtklab.heroai.server.domain.memory.MemoryCategory
@@ -90,10 +89,10 @@ class PlayerDecisionProcessor(
             val category = if (context.kind == ProposalKind.SWORN) MemoryCategory.MILESTONE else MemoryCategory.ROMANCE
             memories += MajorEventMemory(
                 category = category,
-                content = journalText(
-                    "proposal_declined.${context.kind.name.lowercase()}",
-                    "${context.npcName} proposed (${context.kind.name.lowercase()}) but was politely declined.",
-                    "hero" to HeroParam(context.npcId, context.npcName),
+                content = JournalMessages.proposal(
+                    hero = HeroParam(context.npcId, context.npcName),
+                    kind = context.kind,
+                    accepted = false,
                 ),
                 cityId = context.cityId,
                 participantIds = listOf(playerHeroId, context.npcId),
@@ -161,10 +160,10 @@ class PlayerDecisionProcessor(
         )
         memories += MajorEventMemory(
             category = category,
-            content = journalText(
-                "proposal_accepted.${context.kind.name.lowercase()}",
-                "Accepted ${context.npcName}'s ${context.kind.name.lowercase()} proposal.",
-                "hero" to HeroParam(context.npcId, context.npcName),
+            content = JournalMessages.proposal(
+                hero = HeroParam(context.npcId, context.npcName),
+                kind = context.kind,
+                accepted = true,
             ),
             cityId = context.cityId,
             participantIds = listOf(playerHeroId, context.npcId),
@@ -215,10 +214,9 @@ class PlayerDecisionProcessor(
                 updatedRelationships += completeSuitorRomance(context, suitorCrushRel, gameDay, commands)
                 memories += MajorEventMemory(
                     category = MemoryCategory.ROMANCE,
-                    content = journalText(
-                        "bless", "Blessed ${context.suitorName} and ${context.crushName}'s romance.",
-                        "suitor" to HeroParam(context.suitorId, context.suitorName),
-                        "crush" to HeroParam(context.crushId, context.crushName),
+                    content = JournalMessages.bless(
+                        suitor = HeroParam(context.suitorId, context.suitorName),
+                        crush = HeroParam(context.crushId, context.crushName),
                     ),
                     cityId = context.cityId,
                     participantIds = listOf(playerHeroId, context.suitorId, context.crushId),
@@ -271,13 +269,14 @@ class PlayerDecisionProcessor(
                     )
                     memories += MajorEventMemory(
                         category = MemoryCategory.ROMANCE,
-                        content = journalText(
-                            "rival_won", "Defeated ${context.suitorName} in ${context.contestModeLabel} ($playerScore vs $suitorScore) for ${context.crushName}.",
-                            "suitor" to HeroParam(context.suitorId, context.suitorName),
-                            "crush" to HeroParam(context.crushId, context.crushName),
-                            "mode" to TextParam(context.contestMode.name.lowercase()),
-                            "playerScore" to TextParam(playerScore.toString()),
-                            "rivalScore" to TextParam(suitorScore.toString()),
+                        content = JournalMessages.rivalContest(
+                            suitor = HeroParam(context.suitorId, context.suitorName),
+                            crush = HeroParam(context.crushId, context.crushName),
+                            mode = context.contestMode,
+                            modeLabel = context.contestModeLabel,
+                            playerScore = playerScore,
+                            rivalScore = suitorScore,
+                            playerWon = true,
                         ),
                         cityId = context.cityId,
                         participantIds = listOf(playerHeroId, context.suitorId, context.crushId),
@@ -286,13 +285,14 @@ class PlayerDecisionProcessor(
                     updatedRelationships += completeSuitorRomance(context, suitorCrushRel, gameDay, commands)
                     memories += MajorEventMemory(
                         category = MemoryCategory.ROMANCE,
-                        content = journalText(
-                            "rival_lost", "${context.suitorName} won ${context.contestModeLabel} ($suitorScore vs $playerScore) and won ${context.crushName}'s heart.",
-                            "suitor" to HeroParam(context.suitorId, context.suitorName),
-                            "crush" to HeroParam(context.crushId, context.crushName),
-                            "mode" to TextParam(context.contestMode.name.lowercase()),
-                            "playerScore" to TextParam(playerScore.toString()),
-                            "rivalScore" to TextParam(suitorScore.toString()),
+                        content = JournalMessages.rivalContest(
+                            suitor = HeroParam(context.suitorId, context.suitorName),
+                            crush = HeroParam(context.crushId, context.crushName),
+                            mode = context.contestMode,
+                            modeLabel = context.contestModeLabel,
+                            playerScore = playerScore,
+                            rivalScore = suitorScore,
+                            playerWon = false,
                         ),
                         cityId = context.cityId,
                         participantIds = listOf(playerHeroId, context.suitorId, context.crushId),
@@ -318,10 +318,9 @@ class PlayerDecisionProcessor(
                     commands += AdjustRelationMetricsCommand(nextCommandId(), playerCrushPair, crushDelta)
                     memories += MajorEventMemory(
                         category = MemoryCategory.ROMANCE,
-                        content = journalText(
-                            "rival_declined", "${context.crushName} turned down ${context.suitorName} in favor of you.",
-                            "suitor" to HeroParam(context.suitorId, context.suitorName),
-                            "crush" to HeroParam(context.crushId, context.crushName),
+                        content = JournalMessages.rivalDeclined(
+                            suitor = HeroParam(context.suitorId, context.suitorName),
+                            crush = HeroParam(context.crushId, context.crushName),
                         ),
                         cityId = context.cityId,
                         participantIds = listOf(playerHeroId, context.suitorId, context.crushId),
@@ -330,10 +329,9 @@ class PlayerDecisionProcessor(
                     updatedRelationships += completeSuitorRomance(context, suitorCrushRel, gameDay, commands)
                     memories += MajorEventMemory(
                         category = MemoryCategory.ROMANCE,
-                        content = journalText(
-                            "rival_chosen", "${context.crushName} chose ${context.suitorName}.",
-                            "suitor" to HeroParam(context.suitorId, context.suitorName),
-                            "crush" to HeroParam(context.crushId, context.crushName),
+                        content = JournalMessages.rivalChosen(
+                            suitor = HeroParam(context.suitorId, context.suitorName),
+                            crush = HeroParam(context.crushId, context.crushName),
                         ),
                         cityId = context.cityId,
                         participantIds = listOf(playerHeroId, context.suitorId, context.crushId),

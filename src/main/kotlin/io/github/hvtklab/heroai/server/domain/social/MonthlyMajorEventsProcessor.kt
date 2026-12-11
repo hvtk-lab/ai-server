@@ -523,9 +523,9 @@ class MonthlyMajorEventsProcessor(
         )
         memories += MajorEventMemory(
             category = MemoryCategory.MILESTONE,
-            content = journalText(
-                "sworn", "${heroA.name} and ${heroB.name} swore an oath of brotherhood.",
-                "first" to HeroParam(heroA.heroId, heroA.name), "second" to HeroParam(heroB.heroId, heroB.name),
+            content = JournalMessages.sworn(
+                first = HeroParam(heroA.heroId, heroA.name),
+                second = HeroParam(heroB.heroId, heroB.name),
             ),
             cityId = heroA.cityId ?: heroB.cityId,
             participantIds = listOf(heroA.heroId, heroB.heroId),
@@ -589,11 +589,10 @@ class MonthlyMajorEventsProcessor(
         )
         memories += MajorEventMemory(
             category = MemoryCategory.ROMANCE,
-            content = journalText(
-                if (isMarriage) "marriage" else "confession",
-                if (isMarriage) "${suitor.name} and ${target.name} were married."
-                else "${suitor.name} confessed to ${target.name} and they became lovers.",
-                "first" to HeroParam(suitor.heroId, suitor.name), "second" to HeroParam(target.heroId, target.name),
+            content = JournalMessages.npcRomance(
+                first = HeroParam(suitor.heroId, suitor.name),
+                second = HeroParam(target.heroId, target.name),
+                isMarriage = isMarriage,
             ),
             cityId = suitor.cityId ?: target.cityId,
             participantIds = listOf(suitor.heroId, target.heroId),
