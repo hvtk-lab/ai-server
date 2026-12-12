@@ -14,8 +14,17 @@ Local Gradle builds use the sibling `../hero-ai-contract` checkout by default.
 CI runs `./scripts/verify.sh` with JDK 21 and GitHub Packages read access
 via `GITHUB_ACTOR` and `GITHUB_TOKEN`. This selects `-PusePublishedContract=true`
 and the `contract` bundle in `gradle/libs.versions.toml`. Update
-`[versions].contract` there to upgrade all three modules. The Gradle
-`verifyContractJars` task checks the ZIP against the same bundle.
+`[versions].contract` there to upgrade all three modules.
+
+Gradle checks SHA-256 digests against `gradle/verification-metadata.xml`.
+For intentional upgrades, run `./gradlew --write-verification-metadata sha256 test distZip`
+locally and with `-PusePublishedContract=true` and package read access.
+Review new hashes against trusted artifacts before committing the metadata.
+
+Both workflows extract the ZIP on Ubuntu and check the Windows launcher is
+present. Python 3 starts the packaged Unix launcher with a temporary database
+and loopback port, requires HTTP 200 and JSON status `ok` from `/health`,
+then stops the process.
 
 A version tag such as `v1.2.3` on a commit in main history runs the same
 checks, attests the distribution and releases `hero-ai-server-1.2.3.zip`.

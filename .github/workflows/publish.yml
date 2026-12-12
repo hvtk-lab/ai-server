@@ -37,7 +37,7 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Test and package Server with published contracts
+      - name: Verify dependencies, run tests and smoke-test the Server ZIP
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/verify.sh
