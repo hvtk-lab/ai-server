@@ -1,6 +1,7 @@
 package io.github.hvtklab.heroai.server.service
 
 import io.github.hvtklab.heroai.contract.ContractJson
+import io.github.hvtklab.heroai.contract.bridge.command.AdjustRelationMetricsCommand
 import io.github.hvtklab.heroai.contract.common.i18n.LocalizedText
 import io.github.hvtklab.heroai.contract.bridge.command.ServerCommand
 import io.github.hvtklab.heroai.contract.bridge.event.BattleEndedEvent
@@ -219,7 +220,13 @@ class EventIngestionService(
             }
             // Reconcile once before simulation. Later commands on this tick are newer than the snapshot.
             val baseline = if (changes.isEmpty()) existing else existing + changes
-            nativePlayerBonds(event.heroes, playerHeroId, baseline).associateByTo(changes) { it.pair }
+            // Bridge may sample the roster before applying a queued change. Never add the delta twice.
+            val pendingPairs = pendingCommandDao.findUnacked(campaign.campaignKey).mapNotNullTo(hashSetOf()) {
+                (ContractJson.decodeFromString<ServerCommand>(it.payloadJson) as? AdjustRelationMetricsCommand)?.pair
+            }
+            for (bond in nativePlayerBonds(event.heroes, playerHeroId, baseline)) {
+                if (bond.pair !in pendingPairs) changes[bond.pair] = bond
+            }
             if (changes.isNotEmpty()) {
                 relationshipDao.upsertAll(changes.values.map { it.toEntity(campaign.campaignKey, gameDay) })
             }
