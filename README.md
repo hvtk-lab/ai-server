@@ -16,7 +16,9 @@ via `GITHUB_ACTOR` and `GITHUB_TOKEN`. This selects `-PusePublishedContract=true
 and the `contract` bundle in `gradle/libs.versions.toml`. Update
 `[versions].contract` there to upgrade all three modules.
 
-Gradle checks SHA-256 digests against `gradle/verification-metadata.xml`.
+Gradle strictly checks dependency and plugin artifacts (JAR and KLIB) against
+SHA-256 digests in `gradle/verification-metadata.xml`. The project excludes
+POM and Gradle module metadata from checksum verification.
 For intentional upgrades, run `./gradlew --write-verification-metadata sha256 test distZip`
 locally and with `-PusePublishedContract=true` and package read access.
 Review new hashes against trusted artifacts before committing the metadata.
