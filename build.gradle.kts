@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
@@ -19,12 +21,8 @@ application {
     applicationDefaultJvmArgs = listOf("-Xmx128m")
 }
 
-val contractVersion: String by project
-
 dependencies {
-    implementation("io.github.hvtklab.heroai.contract:common:$contractVersion")
-    implementation("io.github.hvtklab.heroai.contract:bridge:$contractVersion")
-    implementation("io.github.hvtklab.heroai.contract:dashboard:$contractVersion")
+    implementation(libs.bundles.contract)
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
@@ -45,4 +43,24 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.register("verifyContractJars") {
+    val published = providers.gradleProperty("usePublishedContract")
+    onlyIf("checking a distribution built with published contracts") { published.orNull == "true" }
+    val contractJars = libs.bundles.contract.get().map {
+        "${it.name}-jvm-${it.version}.jar"
+    }
+    val archive = tasks.distZip.flatMap { it.archiveFile }
+    inputs.file(archive)
+    inputs.property("contractJars", contractJars)
+    doLast {
+        val zip = archive.get().asFile
+        ZipFile(zip).use { distribution ->
+            for (jar in contractJars) {
+                val entry = distribution.getEntry("${zip.nameWithoutExtension}/lib/$jar")
+                check(entry != null && entry.size > 0) { "Missing or empty Contract JAR: $jar" }
+            }
+        }
+    }
 }
