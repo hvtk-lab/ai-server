@@ -7,3 +7,26 @@ Local Kotlin (`Ktor` + `Room 3` `@Fts5` + `BundledSQLiteDriver`) sidecar server 
 - Tuned for `-Xmx128m`.
 
 > Fan-made project. Not affiliated with, endorsed by, or sponsored by FreeWing. No game assets are distributed here.
+
+## Build and release
+
+Local Gradle builds use the sibling `../hero-ai-contract` checkout by default.
+CI runs `./scripts/verify.sh` with JDK 21 and GitHub Packages read access
+via `GITHUB_ACTOR` and `GITHUB_TOKEN`. This selects `-PusePublishedContract=true`
+and the `contract` bundle in `gradle/libs.versions.toml`. Update
+`[versions].contract` there to upgrade all three modules.
+
+Gradle strictly checks dependency and plugin artifacts (JAR and KLIB) against
+SHA-256 digests in `gradle/verification-metadata.xml`. The project excludes
+POM and Gradle module metadata from checksum verification.
+For intentional upgrades, run `./gradlew --write-verification-metadata sha256 test distZip`
+locally and with `-PusePublishedContract=true` and package read access.
+Review new hashes against trusted artifacts before committing the metadata.
+
+Both workflows extract the ZIP on Ubuntu and check the Windows launcher is
+present. Python 3 starts the packaged Unix launcher with a temporary database
+and loopback port, requires HTTP 200 and JSON status `ok` from `/health`,
+then stops the process.
+
+A version tag such as `v1.2.3` on a commit in main history runs the same
+checks, attests the distribution and releases `hero-ai-server-1.2.3.zip`.

@@ -20,9 +20,7 @@ application {
 }
 
 dependencies {
-    implementation("io.github.hvtklab.heroai.contract:common")
-    implementation("io.github.hvtklab.heroai.contract:bridge")
-    implementation("io.github.hvtklab.heroai.contract:dashboard")
+    implementation(libs.bundles.contract)
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
