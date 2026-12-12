@@ -29,13 +29,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
-      - name: Collect cold-cache metadata for review
+      - name: Verify dependencies, run tests and smoke-test the Server ZIP
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./gradlew clean test distZip --no-daemon -PusePublishedContract=true --write-verification-metadata sha256
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cold-checksums
-          path: gradle/verification-metadata.xml
+        run: ./scripts/verify.sh
