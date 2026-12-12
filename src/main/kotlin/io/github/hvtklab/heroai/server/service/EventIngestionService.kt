@@ -25,6 +25,7 @@ import io.github.hvtklab.heroai.server.domain.social.MonthlyMajorEventsProcessor
 import io.github.hvtklab.heroai.server.domain.social.PendingChoiceContext
 import io.github.hvtklab.heroai.server.domain.social.PlayerDecisionProcessor
 import io.github.hvtklab.heroai.server.domain.social.Relationship
+import io.github.hvtklab.heroai.server.domain.social.nativePlayerBonds
 import io.github.hvtklab.heroai.server.infra.database.dao.CampaignDao
 import io.github.hvtklab.heroai.server.infra.database.dao.BridgeSessionDao
 import io.github.hvtklab.heroai.server.infra.database.dao.MemoryDao
@@ -203,26 +204,25 @@ class EventIngestionService(
         var nextHistoricalSeeded = campaign.historicalSeeded
         var queued = 0
 
-        if (!nextHistoricalSeeded && event.heroes.isNotEmpty()) {
-            val existing = relationshipDao.findActiveByCampaign(campaign.campaignKey)
-                .associate { entity ->
-                    val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
-                    pair to entity.toRelationship(pair)
-                }
-            val seeded = historicalRelationSeeder.seed(
-                heroes = event.heroes,
-                existingRelationships = existing,
-                gameDay = gameDay,
-            )
-            for (relationship in seeded) {
-                relationshipDao.upsert(
-                    relationship.toEntity(
-                        campaignKey = campaign.campaignKey,
-                        gameDay = gameDay,
-                    ),
-                )
+        if (event.heroes.isNotEmpty()) {
+            val existing = relationshipDao.findActiveByCampaign(
+                campaign.campaignKey,
+                participant = if (nextHistoricalSeeded) playerHeroId.value else null,
+            ).associate { entity ->
+                val pair = HeroPair(HeroId(entity.heroAId), HeroId(entity.heroBId))
+                pair to entity.toRelationship(pair)
             }
-            nextHistoricalSeeded = true
+            val changes = linkedMapOf<HeroPair, Relationship>()
+            if (!nextHistoricalSeeded) {
+                historicalRelationSeeder.seed(event.heroes, existing, gameDay).associateByTo(changes) { it.pair }
+                nextHistoricalSeeded = true
+            }
+            // Reconcile once before simulation. Later commands on this tick are newer than the snapshot.
+            val baseline = if (changes.isEmpty()) existing else existing + changes
+            nativePlayerBonds(event.heroes, playerHeroId, baseline).associateByTo(changes) { it.pair }
+            if (changes.isNotEmpty()) {
+                relationshipDao.upsertAll(changes.values.map { it.toEntity(campaign.campaignKey, gameDay) })
+            }
         }
 
         if (dailySocialProcessor.shouldRun(gameDay, nextSocialGameDay)) {
@@ -292,6 +292,7 @@ class EventIngestionService(
                     existingRelationships = relationshipMap,
                     playerHeroId = playerHeroId,
                     activePendingChoices = activeChoices,
+                    playerBondsSynced = true,
                 )
                 for (updated in majorResult.updatedRelationships) {
                     relationshipDao.upsert(
