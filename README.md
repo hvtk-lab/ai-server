@@ -30,3 +30,7 @@ then stops the process.
 
 A version tag such as `v1.2.3` on a commit in main history runs the same
 checks, attests the distribution and releases `hero-ai-server-1.2.3.zip`.
+
+Use `vX.Y.Z` for stable releases or append `-alpha01`, `-beta01` or `-rc01`
+(sequence 01–99). GitHub publishes both automatically and marks suffixed
+versions as prereleases. Artifact versions omit the leading `v`.
