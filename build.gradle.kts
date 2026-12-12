@@ -19,10 +19,12 @@ application {
     applicationDefaultJvmArgs = listOf("-Xmx128m")
 }
 
+val contractVersion: String by project
+
 dependencies {
-    implementation("io.github.hvtklab.heroai.contract:common")
-    implementation("io.github.hvtklab.heroai.contract:bridge")
-    implementation("io.github.hvtklab.heroai.contract:dashboard")
+    implementation("io.github.hvtklab.heroai.contract:common:$contractVersion")
+    implementation("io.github.hvtklab.heroai.contract:bridge:$contractVersion")
+    implementation("io.github.hvtklab.heroai.contract:dashboard:$contractVersion")
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
